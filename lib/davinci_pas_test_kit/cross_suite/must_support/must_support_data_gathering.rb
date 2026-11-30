@@ -7,6 +7,10 @@ module DaVinciPASTestKit
 
     X12_SYSTEM_FRAGMENT = 'x12.org'.freeze
     X12_SLICE = 'Coverage.relationship.coding:X12Code'.freeze
+    # inferno_core 1.5.0 and later name a slice by its id without the leading resource type
+    # (Inferno::DSL::MustSupportStrings); earlier versions name it with the resource type. Both are
+    # handled, so the exception works whichever version runs the kit.
+    X12_SLICES = [X12_SLICE, 'relationship.coding:X12Code'].freeze
     X12_CHILD = 'relationship.coding:X12Code.code'.freeze
     DATA_ABSENT_REASON_URL = 'http://hl7.org/fhir/StructureDefinition/data-absent-reason'.freeze
 
@@ -19,11 +23,11 @@ module DaVinciPASTestKit
     def remove_must_support_false_positives(missing_elements, resources, resource_type)
       return missing_elements if missing_elements.blank?
 
-      if resource_type == 'Coverage' && missing_elements.include?(X12_SLICE)
+      if resource_type == 'Coverage' && missing_elements.intersect?(X12_SLICES)
         has_x12_coding = resources.any? do |resource|
           resource.relationship&.coding&.any? { |coding| coding.system&.include?(X12_SYSTEM_FRAGMENT) }
         end
-        missing_elements -= [X12_SLICE, X12_CHILD] if has_x12_coding
+        missing_elements -= [*X12_SLICES, X12_CHILD] if has_x12_coding
       end
 
       if resource_type == 'ClaimResponse' && missing_elements.include?('request')
