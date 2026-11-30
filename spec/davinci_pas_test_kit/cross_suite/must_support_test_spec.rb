@@ -249,7 +249,42 @@ RSpec.describe DaVinciPASTestKit::MustSupportTest, :runnable do
 
       result = run(test)
       expect(result.result).to eq('fail')
-      expect(result.result_message).to include('Coverage.relationship.coding:X12Code')
+      expect(result.result_message).to include('relationship.coding:X12Code')
+    end
+
+    describe '#remove_must_support_false_positives' do
+      let(:gatherer) { Class.new { include DaVinciPASTestKit::MustSupportDataGathering }.new }
+      let(:with_x12) do
+        FHIR::Coverage.new(
+          relationship: {
+            coding: [
+              { system: 'http://terminology.hl7.org/CodeSystem/subscriber-relationship', code: 'self' },
+              { system: 'https://codesystem.x12.org/005010/1069', code: '18' }
+            ]
+          }
+        )
+      end
+      let(:without_x12) do
+        FHIR::Coverage.new(
+          relationship: {
+            coding: [{ system: 'http://terminology.hl7.org/CodeSystem/subscriber-relationship', code: 'self' }]
+          }
+        )
+      end
+
+      # inferno_core before 1.5.0 names the slice with its resource type, 1.5.0 and later without it.
+      ['Coverage.relationship.coding:X12Code', 'relationship.coding:X12Code'].each do |slice|
+        it "removes #{slice} and its code when a coding is from x12.org" do
+          missing = [slice, 'relationship.coding:X12Code.code', 'period']
+          result = gatherer.remove_must_support_false_positives(missing, [with_x12], 'Coverage')
+          expect(result).to eq(['period'])
+        end
+
+        it "keeps #{slice} when no coding is from x12.org" do
+          result = gatherer.remove_must_support_false_positives([slice], [without_x12], 'Coverage')
+          expect(result).to eq([slice])
+        end
+      end
     end
   end
 
