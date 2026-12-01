@@ -64,19 +64,59 @@ module DaVinciPASTestKit
     %r{The extension http://hl7\.org/fhir/us/davinci-pas/StructureDefinition/extension-certificationType( v[\d.]+)? is not allowed to be used at this point \(this element is \[(?:BackboneElement, )?ClaimResponse\.addItem\]}
   ].freeze
 
+  # CRD 2.2.1 codes of each CRD value set that CRD 2.1.0's coverage-information extension binds
+  # (required bindings only; the extensible ones give warnings). Used by V221_PACKAGE_CONFLICT_SUPPRESSIONS.
+  CRD_221_CODES_BY_CRD_210_VALUE_SET = {
+    'coverageInfo' => %w[not-covered covered conditional indeterminate],
+    'coveragePaDetail' => %w[no-auth auth-needed satisfied performpa conditional indeterminate],
+    'AdditionalDocumentation' => %w[clinical admin patient conditional indeterminate],
+    'DocReason' => %w[withpa withclaim withorder retain-doc],
+    'informationNeeded' => %w[performer location timeframe contract-window detail-code]
+  }.freeze
+
+  # Interim workarounds for HL7 package dependency conflicts
+  # (https://github.com/inferno-framework/davinci-pas-test-kit/issues/116). PAS 2.2.1 depends on CRD
+  # 2.2.1 and CDex 2.1.0, and CDex 2.1.0 pulls in DTR 2.1.0, which depends on CRD 2.1.0. The validator
+  # has no DTR 2.2.0, so a DTR 2.2.0 QuestionnaireResponse is checked against DTR 2.1.0's definitions:
+  # its extensions always, and DTR 2.1.0's QuestionnaireResponse profile when meta.profile names it
+  # without a version (with |2.2.0 the profile isn't found and isn't checked). DTR 2.1.0 binds CRD 2.1.0
+  # value sets (CodeSystem/temp codes), while CRD 2.2.1 moved those codes to
+  # CodeSystem/coverage-information-codes and added some, and DTR 2.2.0 changed a few of its own
+  # definitions. Each pattern below is anchored on the DTR or CRD 2.1.0 definition and, where the
+  # message names one, on codes that are valid in the DTR 2.2.0 or CRD 2.2.1 definition, so other codes
+  # and errors against other versions are still reported. Published packages don't change, so these
+  # are needed as long as the suites load PAS 2.2.1; they can be removed once the suites move to a PAS
+  # version whose dependencies no longer bring in DTR 2.1.0 and CRD 2.1.0.
   V221_PACKAGE_CONFLICT_SUPPRESSIONS = [
-    # Interim workaround for an HL7 package dependency conflict
-    # (https://github.com/inferno-framework/davinci-pas-test-kit/issues/116). PAS 2.2.1 depends on
-    # CRD 2.2.1 and CDex 2.1.0, and CDex 2.1.0 pulls in DTR 2.1.0, which depends on CRD 2.1.0. The DTR
-    # intendedUse extension URL is unversioned, so the validator uses DTR 2.1.0's definition, which
-    # binds CRD 2.1.0's DocReason (CodeSystem/temp codes), while CRD 2.2.1 moved those codes to
-    # CodeSystem/coverage-information-codes. A DTR 2.2.0 QuestionnaireResponse using a code from CRD
-    # 2.2.1's DocReason, as DTR 2.2.0 requires, then fails. Anchored on DocReason 2.1.0 and on a
-    # coding from CRD 2.2.1's DocReason, so any other coding, or an error against another DocReason
-    # version, is still reported. Published packages don't change, so this is needed as long as the
-    # suites load PAS 2.2.1; it can be removed once they move to a PAS version whose dependencies no
-    # longer bring in DTR 2.1.0 and CRD 2.1.0.
-    %r{None of the codings provided are in the value set '[^']*' \(http://hl7\.org/fhir/us/davinci-crd/ValueSet/DocReason\|2\.1\.0\), and a coding from this value set is required\) \(codes = (?:[^()]*, )?http://hl7\.org/fhir/us/davinci-crd/CodeSystem/coverage-information-codes#(?:withpa|withclaim|withorder|retain-doc)(?:, [^()]*)?\)}
+    # DTR intendedUse binds CRD 2.1.0's DocReason, so a CRD 2.2.1 DocReason coding, which DTR 2.2.0
+    # requires, fails it.
+    %r{None of the codings provided are in the value set '[^']*' \(http://hl7\.org/fhir/us/davinci-crd/ValueSet/DocReason\|2\.1\.0\), and a coding from this value set is required\) \(codes = (?:[^()]*, )?http://hl7\.org/fhir/us/davinci-crd/CodeSystem/coverage-information-codes#(?:withpa|withclaim|withorder|retain-doc)(?:, [^()]*)?\)},
+    # DTR 2.1.0's QuestionnaireResponse profile pins CRD 2.1.0's coverage-information extension, so
+    # each coded sub-extension is checked against the CRD 2.1.0 value set: codes it shares with CRD
+    # 2.2.1 are looked up in CRD 2.2.1's CodeSystem/temp, which no longer has them, and codes new in
+    # CRD 2.2.1 have no system in the CRD 2.1.0 value set. Suppressed only for a code in the CRD 2.2.1
+    # version of the same value set, so a code that is valid elsewhere in coverage-information still
+    # fails the binding of the element it is used in.
+    *CRD_221_CODES_BY_CRD_210_VALUE_SET.flat_map do |value_set, codes|
+      code = "(?:#{codes.map { |c| Regexp.escape(c) }.join('|')})"
+      value_set_url = Regexp.escape("http://hl7.org/fhir/us/davinci-crd/ValueSet/#{value_set}|2.1.0")
+      [
+        /The value provided \('#{code}'\) was not found in the value set '[^']*' \(#{value_set_url}\), and a code is required from this value set/,
+        /The System URI could not be determined for the code '#{code}' in the ValueSet '#{value_set_url}'\z/
+      ]
+    end,
+    # The CodeSystem/temp lookup is also reported on its own, without the value set. Anchored at the
+    # end of the message so it doesn't match the same text inside a binding error above.
+    %r{Unknown code '(?:#{CRD_221_CODES_BY_CRD_210_VALUE_SET.values.flatten.uniq.map { |c| Regexp.escape(c) }.join('|')})' in the CodeSystem 'http://hl7\.org/fhir/us/davinci-crd/CodeSystem/temp' version '2\.2\.1'\z},
+    # DTR 2.1.0's QuestionnaireResponse profile requires 2..* qr-context; DTR 2.2.0 allows 0..*.
+    %r{Slice 'QuestionnaireResponse\.extension:context' for extension 'http://hl7\.org/fhir/us/davinci-dtr/StructureDefinition/qr-context': minimum required = 2, but only found [01] \(from http://hl7\.org/fhir/us/davinci-dtr/StructureDefinition/dtr-questionnaireresponse\|2\.1\.0\)},
+    # DTR 2.2.0 replaced the information-origin source code auto with auto-client and auto-server.
+    %r{The value provided \('(?:auto-client|auto-server)'\) was not found in the value set '[^']*' \(http://hl7\.org/fhir/us/davinci-dtr/ValueSet/informationOrigins\|2\.1\.0\)},
+    # DTR 2.1.0's information-origin invariant dtrx-1 only treats auto as automatic, so a DTR 2.2.0
+    # auto-client or auto-server answer without an author, as DTR 2.2.0 requires, fails it. The message
+    # doesn't name the source code, so this also hides an override or manual answer without an author,
+    # which fails dtrx-1 in both versions; the validator can't check DTR 2.2.0's dtrx-1 either way.
+    %r{Constraint failed: dtrx-1: 'If source is 'override' or 'manual' then an author SHALL be supplied, otherwise author is prohibited\.' \(defined in http://hl7\.org/fhir/us/davinci-dtr/StructureDefinition/information-origin(?:\|2\.1\.0)?\)}
   ].freeze
 
   # This list captures all validator messages suppressed for the v2.0.1 suites
