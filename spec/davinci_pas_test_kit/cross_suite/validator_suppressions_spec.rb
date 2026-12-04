@@ -202,6 +202,14 @@ RSpec.describe DaVinciPASTestKit do
       "Unknown code '#{code}' in the CodeSystem '#{crd_temp_code_system}' version '#{version}'"
   end
 
+  # The same CodeSystem/temp lookup on an intendedUse coding, as the HL7 validator reported it for an intendedUse
+  # with only CodeSystem/temp withpa (coding 0), or with coverage-information-codes withpa and then
+  # CodeSystem/temp withpa (coding 1). No DocReason binding error is reported for either.
+  def intended_use_temp_unknown_code(code, coding: 0, wrapped: true)
+    qr_location(".extension[0].value.ofType(CodeableConcept).coding[#{coding}].code", wrapped:) +
+      "Unknown code '#{code}' in the CodeSystem '#{crd_temp_code_system}' version '2.2.1'"
+  end
+
   def qr_context_slice_error(found, profile_version: '2.1.0', minimum: 2, wrapped: true)
     qr_location('', wrapped:) +
       "Slice 'QuestionnaireResponse.extension:context' for extension " \
@@ -381,6 +389,48 @@ RSpec.describe DaVinciPASTestKit do
                                     ))).to be false
         expect(exclude_message.call(validator_message(crd_temp_unknown_code('covered', version: '2.1.0'), 'error')))
           .to be false
+      end
+
+      # The CodeSystem/temp lookup doesn't name the value set, so it is suppressed for a code from any of them;
+      # a code in the wrong sub-extension is still reported through its binding error.
+      it 'excludes the CodeSystem/temp lookup for a CRD 2.2.1 code used in the wrong sub-extension' do
+        expect(exclude_message.call(validator_message(crd_temp_unknown_code('withpa'), 'error'))).to be true
+      end
+
+      it 'does not exclude the binding error for a CRD 2.2.1 code used in the wrong sub-extension' do
+        expect(exclude_message.call(validator_message(crd_binding_error('withpa', 'coverageInfo'), 'error')))
+          .to be false
+      end
+
+      it 'does not exclude the CodeSystem/temp lookup for a code-typed value outside an extension' do
+        message = qr_location('.item[0].answer[0].value.ofType(code).code') +
+                  "Unknown code 'covered' in the CodeSystem '#{crd_temp_code_system}' version '2.2.1'"
+        expect(exclude_message.call(validator_message(message, 'error'))).to be false
+      end
+
+      {
+        'the only intendedUse coding, in a DTR QuestionnaireResponse Bundle' => { coding: 0, wrapped: true },
+        'the second intendedUse coding, in a DTR QuestionnaireResponse Bundle' => { coding: 1, wrapped: true },
+        'the only intendedUse coding, directly in the request Bundle' => { coding: 0, wrapped: false },
+        'the second intendedUse coding, directly in the request Bundle' => { coding: 1, wrapped: false }
+      }.each do |description, options|
+        it "does not exclude the CodeSystem/temp lookup for #{description}" do
+          DaVinciPASTestKit::CRD_221_CODES_BY_CRD_210_VALUE_SET['DocReason'].each do |code|
+            message = intended_use_temp_unknown_code(code, **options)
+            expect(exclude_message.call(validator_message(message, 'error'))).to be false
+          end
+        end
+      end
+
+      it 'excludes the CRD 2.1.0 coverage-information messages when the validator adds a profile suffix' do
+        suffix = ' (validating against http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/' \
+                 'dtr-questionnaireresponse|2.1.0 [DTRQuestionnaireResponse])'
+        [
+          crd_system_not_determined('indeterminate', 'AdditionalDocumentation'),
+          crd_temp_unknown_code('conditional')
+        ].each do |message|
+          expect(exclude_message.call(validator_message(message + suffix, 'error'))).to be true
+        end
       end
 
       it 'excludes the DTR 2.1.0 qr-context minimum for fewer than two contexts' do

@@ -37,6 +37,7 @@ The primary codebase for the PAS Test Kit resides within the `lib/davinci_pas_te
 
 Key subdirectories and files within the `cross_suite/` folder include:
 
+*   **`dtr_information_origin_constraint.rb`**: Checks DTR's `information-origin` invariant `dtrx-1`, which the validator can't check for DTR 2.2.0.
 *   **`generated/`**: Contains metadata files generated from the PAS IG and used for must support tests.
 *   **`must_support/`**: Contains base must support test logic used by all suites.
 *   **`pas_bundle_validation.rb`**: Specific validation logic for PAS Bundles.

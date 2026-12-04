@@ -4,13 +4,11 @@ module DaVinciPASTestKit
   # * V221_SUPPRESSIONS is the targeted list used by the v2.2.1 suites. Each entry is anchored to a
   #   specific unactionable failure mode confirmed to still occur in current validator output
   #   (HL7 validator 6.9.x) for v2.2.1 profiles, IG examples, and test kit payloads.
-  # * V221_PACKAGE_CONFLICT_SUPPRESSIONS covers failures that come from the v2.2.1 IG's package
-  #   dependencies, so they apply to the v2.2.1 suites only.
+  # * V221_PACKAGE_CONFLICT_SUPPRESSIONS and V221_LOCATED_PACKAGE_CONFLICT_SUPPRESSIONS cover failures
+  #   that come from the v2.2.1 IG's package dependencies, so they apply to the v2.2.1 suites only.
   # * LEGACY_SUPPRESSIONS is the previous list, retained unchanged for the v2.0.1 suites.
   #
-  # The v2.2.1 suites match V221_SUPPRESSED_MESSAGES (V221_SUPPRESSIONS and
-  # V221_PACKAGE_CONFLICT_SUPPRESSIONS); the v2.0.1 suites match V201_SUPPRESSED_MESSAGES
-  # (LEGACY_SUPPRESSIONS and V221_SUPPRESSIONS).
+  # The suites call v221_suppressed_message? or v201_suppressed_message? (end of this file).
   #
   # rubocop:disable Layout/LineLength
   V221_SUPPRESSIONS = [
@@ -74,19 +72,11 @@ module DaVinciPASTestKit
     'informationNeeded' => %w[performer location timeframe contract-window detail-code]
   }.freeze
 
-  # Interim workarounds for HL7 package dependency conflicts
-  # (https://github.com/inferno-framework/davinci-pas-test-kit/issues/116). PAS 2.2.1 depends on CRD
-  # 2.2.1 and CDex 2.1.0, and CDex 2.1.0 pulls in DTR 2.1.0, which depends on CRD 2.1.0. The validator
-  # has no DTR 2.2.0, so a DTR 2.2.0 QuestionnaireResponse is checked against DTR 2.1.0's definitions:
-  # its extensions always, and DTR 2.1.0's QuestionnaireResponse profile when meta.profile names it
-  # without a version (with |2.2.0 the profile isn't found and isn't checked). DTR 2.1.0 binds CRD 2.1.0
-  # value sets (CodeSystem/temp codes), while CRD 2.2.1 moved those codes to
-  # CodeSystem/coverage-information-codes and added some, and DTR 2.2.0 changed a few of its own
-  # definitions. Each pattern below is anchored on the DTR or CRD 2.1.0 definition and, where the
-  # message names one, on codes that are valid in the DTR 2.2.0 or CRD 2.2.1 definition, so other codes
-  # and errors against other versions are still reported. Published packages don't change, so these
-  # are needed as long as the suites load PAS 2.2.1; they can be removed once the suites move to a PAS
-  # version whose dependencies no longer bring in DTR 2.1.0 and CRD 2.1.0.
+  # PAS 2.2.1 loads CRD 2.2.1, but its only DTR is 2.1.0 (through CDex 2.1.0), which uses CRD 2.1.0, so
+  # a DTR 2.2.0 QuestionnaireResponse is checked against DTR 2.1.0 and CRD 2.1.0 definitions. Each
+  # pattern is anchored on the 2.1.0 definition and, where the message names one, on codes valid in DTR
+  # 2.2.0 or CRD 2.2.1 (dtrx-1 is the exception, see below). Remove once the suites load a PAS version
+  # that no longer brings in DTR 2.1.0 (https://github.com/inferno-framework/davinci-pas-test-kit/issues/116).
   V221_PACKAGE_CONFLICT_SUPPRESSIONS = [
     # DTR intendedUse binds CRD 2.1.0's DocReason, so a CRD 2.2.1 DocReason coding, which DTR 2.2.0
     # requires, fails it.
@@ -102,21 +92,27 @@ module DaVinciPASTestKit
       value_set_url = Regexp.escape("http://hl7.org/fhir/us/davinci-crd/ValueSet/#{value_set}|2.1.0")
       [
         /The value provided \('#{code}'\) was not found in the value set '[^']*' \(#{value_set_url}\), and a code is required from this value set/,
-        /The System URI could not be determined for the code '#{code}' in the ValueSet '#{value_set_url}'\z/
+        /The System URI could not be determined for the code '#{code}' in the ValueSet '#{value_set_url}'/
       ]
     end,
-    # The CodeSystem/temp lookup is also reported on its own, without the value set. Anchored at the
-    # end of the message so it doesn't match the same text inside a binding error above.
-    %r{Unknown code '(?:#{CRD_221_CODES_BY_CRD_210_VALUE_SET.values.flatten.uniq.map { |c| Regexp.escape(c) }.join('|')})' in the CodeSystem 'http://hl7\.org/fhir/us/davinci-crd/CodeSystem/temp' version '2\.2\.1'\z},
     # DTR 2.1.0's QuestionnaireResponse profile requires 2..* qr-context; DTR 2.2.0 allows 0..*.
     %r{Slice 'QuestionnaireResponse\.extension:context' for extension 'http://hl7\.org/fhir/us/davinci-dtr/StructureDefinition/qr-context': minimum required = 2, but only found [01] \(from http://hl7\.org/fhir/us/davinci-dtr/StructureDefinition/dtr-questionnaireresponse\|2\.1\.0\)},
     # DTR 2.2.0 replaced the information-origin source code auto with auto-client and auto-server.
     %r{The value provided \('(?:auto-client|auto-server)'\) was not found in the value set '[^']*' \(http://hl7\.org/fhir/us/davinci-dtr/ValueSet/informationOrigins\|2\.1\.0\)},
     # DTR 2.1.0's information-origin invariant dtrx-1 only treats auto as automatic, so a DTR 2.2.0
     # auto-client or auto-server answer without an author, as DTR 2.2.0 requires, fails it. The message
-    # doesn't name the source code, so this also hides an override or manual answer without an author,
-    # which fails dtrx-1 in both versions; the validator can't check DTR 2.2.0's dtrx-1 either way.
+    # doesn't name the source code or, as reported, the DTR version, so this also hides an override or
+    # manual answer without an author, which fails dtrx-1 in both versions. DtrInformationOriginConstraint
+    # checks dtrx-1 itself and reports those.
     %r{Constraint failed: dtrx-1: 'If source is 'override' or 'manual' then an author SHALL be supplied, otherwise author is prohibited\.' \(defined in http://hl7\.org/fhir/us/davinci-dtr/StructureDefinition/information-origin(?:\|2\.1\.0)?\)}
+  ].freeze
+
+  # Matched with the message location. The CodeSystem/temp lookup for a coverage-information code (see
+  # above) is reported without its value set, and the same message on a Coding (an intendedUse coding
+  # from CodeSystem/temp) is a real error, so this matches code-typed extension values only. A code in
+  # the wrong sub-extension is still reported through its binding error.
+  V221_LOCATED_PACKAGE_CONFLICT_SUPPRESSIONS = [
+    %r{\.extension\[\d+\]\.value\.ofType\(code\)\.code: Unknown code '(?:#{CRD_221_CODES_BY_CRD_210_VALUE_SET.values.flatten.uniq.map { |c| Regexp.escape(c) }.join('|')})' in the CodeSystem 'http://hl7\.org/fhir/us/davinci-crd/CodeSystem/temp' version '2\.2\.1'}
   ].freeze
 
   # This list captures all validator messages suppressed for the v2.0.1 suites
@@ -281,9 +277,21 @@ module DaVinciPASTestKit
   # rubocop:enable Layout/LineLength
 
   # Validator messages are of the form `<ResourceType>: <FHIRPath>: <message>`. This prefix is
-  # stripped before matching messages against the suppressions.
+  # stripped before matching messages against the suppressions, except the located ones
+  # (V221_LOCATED_PACKAGE_CONFLICT_SUPPRESSIONS).
   VALIDATOR_MESSAGE_LOCATION_PREFIX = /\A\S+: \S+: /
 
+  # Matched without the message location, so it doesn't include V221_LOCATED_PACKAGE_CONFLICT_SUPPRESSIONS.
+  # Use v221_suppressed_message? to apply every v2.2.1 suppression.
   V221_SUPPRESSED_MESSAGES = Regexp.union(V221_SUPPRESSIONS + V221_PACKAGE_CONFLICT_SUPPRESSIONS)
   V201_SUPPRESSED_MESSAGES = Regexp.union(LEGACY_SUPPRESSIONS + V221_SUPPRESSIONS)
+
+  def self.v221_suppressed_message?(message)
+    V221_SUPPRESSED_MESSAGES.match?(message.sub(VALIDATOR_MESSAGE_LOCATION_PREFIX, '')) ||
+      V221_LOCATED_PACKAGE_CONFLICT_SUPPRESSIONS.any? { |pattern| pattern.match?(message) }
+  end
+
+  def self.v201_suppressed_message?(message)
+    V201_SUPPRESSED_MESSAGES.match?(message.sub(VALIDATOR_MESSAGE_LOCATION_PREFIX, ''))
+  end
 end

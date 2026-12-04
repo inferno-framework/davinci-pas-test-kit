@@ -98,7 +98,7 @@ module DaVinciPASTestKit
         igs(*V201_VALIDATOR_IGS)
 
         exclude_message do |message|
-          V201_SUPPRESSED_MESSAGES.match?(message.message.sub(VALIDATOR_MESSAGE_LOCATION_PREFIX, ''))
+          DaVinciPASTestKit.v201_suppressed_message?(message.message)
         end
 
         validation_context do
@@ -112,7 +112,7 @@ module DaVinciPASTestKit
         igs(*V201_VALIDATOR_IGS)
 
         exclude_message do |message|
-          V201_SUPPRESSED_MESSAGES.match?(message.message.sub(VALIDATOR_MESSAGE_LOCATION_PREFIX, ''))
+          DaVinciPASTestKit.v201_suppressed_message?(message.message)
         end
 
         validation_context do
