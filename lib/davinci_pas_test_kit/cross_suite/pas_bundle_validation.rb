@@ -3,6 +3,7 @@
 require_relative '../parameters_helper'
 require_relative 'validation_test'
 require_relative 'pas_constants'
+require_relative 'dtr_information_origin_constraint'
 require_relative 'pas_datatype_constraints'
 require_relative 'referenced_resource_presence_validation'
 require_relative 'validator_configuration'
@@ -10,6 +11,7 @@ require_relative 'validator_configuration'
 module DaVinciPASTestKit
   module PasBundleValidation
     include DaVinciPASTestKit::ValidationTest
+    include DaVinciPASTestKit::DtrInformationOriginConstraint
     include DaVinciPASTestKit::PasDatatypeConstraints
     include DaVinciPASTestKit::ReferencedResourcePresenceValidation
     include ParametersHelper
@@ -528,6 +530,8 @@ module DaVinciPASTestKit
           messages_by_profile.each_value { |profile_messages| validation_messages.concat(profile_messages) }
           add_validation_error(generate_non_conformance_message(item))
         end
+        # Not tied to a profile, so it doesn't affect which profile passes and is reported once.
+        validation_messages.concat(information_origin_constraint_messages(resource, version)) unless key == 'bundle'
       end
     end
 
@@ -580,7 +584,7 @@ module DaVinciPASTestKit
     end
 
     def us_core_profile_fallback_enabled?(version)
-      version.to_s.delete_prefix('v').match?(/\A2\.2(\.|\z)/)
+      PASConstants.pas_v2_2?(version)
     end
 
     # The US Core version whose profiles the fallback validates against: the session's
