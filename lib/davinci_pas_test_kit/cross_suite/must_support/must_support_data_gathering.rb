@@ -6,8 +6,7 @@ module DaVinciPASTestKit
     include ParametersHelper
 
     X12_SYSTEM_FRAGMENT = 'x12.org'.freeze
-    X12_SLICE = 'Coverage.relationship.coding:X12Code'.freeze
-    X12_CHILD = 'relationship.coding:X12Code.code'.freeze
+    X12_SLICE = 'relationship.coding:X12Code'.freeze
     DATA_ABSENT_REASON_URL = 'http://hl7.org/fhir/StructureDefinition/data-absent-reason'.freeze
 
     # - Coverage.relationship.coding:X12Code has an empty required binding discriminator values
@@ -23,7 +22,7 @@ module DaVinciPASTestKit
         has_x12_coding = resources.any? do |resource|
           resource.relationship&.coding&.any? { |coding| coding.system&.include?(X12_SYSTEM_FRAGMENT) }
         end
-        missing_elements -= [X12_SLICE, X12_CHILD] if has_x12_coding
+        missing_elements -= [X12_SLICE] if has_x12_coding
       end
 
       if resource_type == 'ClaimResponse' && missing_elements.include?('request')

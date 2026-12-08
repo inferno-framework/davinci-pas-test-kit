@@ -249,7 +249,7 @@ RSpec.describe DaVinciPASTestKit::MustSupportTest, :runnable do
 
       result = run(test)
       expect(result.result).to eq('fail')
-      expect(result.result_message).to include('Coverage.relationship.coding:X12Code')
+      expect(result.result_message).to include('Could not find relationship.coding:X12Code in')
     end
   end
 
