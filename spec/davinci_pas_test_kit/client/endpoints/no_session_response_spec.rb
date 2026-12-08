@@ -13,7 +13,7 @@ RSpec.shared_examples 'a no-session OperationOutcome response' do |http_method =
     outcome = FHIR.from_contents(last_response.body)
     expect(outcome).to be_a(FHIR::OperationOutcome)
     expect(outcome.issue.first.code).to eq('not-found')
-    expect(outcome.issue.first.details.text).to include('Unable to find test run')
+    expect(outcome.issue.first.details.text).to include('Inferno could not find an active test run')
     expect(outcome.issue.first.details.text).to include(DaVinciPASTestKit::EndpointSessionIdentification::LOCATION_DESCRIPTION)
   end
 end
@@ -65,7 +65,7 @@ RSpec.describe DaVinciPASTestKit::ClaimEndpoint, :request do
 
       body = JSON.parse(last_response.body)
       expect(body['error']).to eq('invalid_client')
-      expect(body['error_description']).to include('Unable to find test run')
+      expect(body['error_description']).to include('Inferno could not find an active test run')
     end
 
     it 'returns a 401 response with an OAuth-style JSON error body' do
