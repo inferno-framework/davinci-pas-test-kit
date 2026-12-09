@@ -5,13 +5,14 @@ module DaVinciPASTestKit
   module MustSupportDataGathering
     include ParametersHelper
 
-    X12_SYSTEM_FRAGMENT = 'x12.org'.freeze
-    X12_SLICE = 'relationship.coding:X12Code'.freeze
+    X12_SYSTEM_PREFIX = 'https://codesystem.x12.org/'.freeze
+    X12_SLICE = Inferno::DSL::MustSupportStrings.slice_string(slice_id: 'Coverage.relationship.coding:X12Code').freeze
+    CLAIM_RESPONSE_REQUEST = Inferno::DSL::MustSupportStrings.element_string(path: 'request').freeze
     DATA_ABSENT_REASON_URL = 'http://hl7.org/fhir/StructureDefinition/data-absent-reason'.freeze
 
     # - Coverage.relationship.coding:X12Code has an empty required binding discriminator values
     #   list, so Inferno cannot reliably detect it automatically. Approximate by checking for an
-    #   x12.org system on Coverage.relationship.coding.
+    #   X12 code system on Coverage.relationship.coding.
     # - ClaimResponse.request may use DataAbsentReason; Inferno's generic navigation excludes
     #   DAR-bearing elements when checking the parent path, so treat an explicit DAR as satisfying
     #   the element.
@@ -20,16 +21,16 @@ module DaVinciPASTestKit
 
       if resource_type == 'Coverage' && missing_elements.include?(X12_SLICE)
         has_x12_coding = resources.any? do |resource|
-          resource.relationship&.coding&.any? { |coding| coding.system&.include?(X12_SYSTEM_FRAGMENT) }
+          resource.relationship&.coding&.any? { |coding| coding.system&.start_with?(X12_SYSTEM_PREFIX) }
         end
         missing_elements -= [X12_SLICE] if has_x12_coding
       end
 
-      if resource_type == 'ClaimResponse' && missing_elements.include?('request')
+      if resource_type == 'ClaimResponse' && missing_elements.include?(CLAIM_RESPONSE_REQUEST)
         has_request_data_absent_reason = resources.any? do |resource|
           resource.request&.extension&.any? { |extension| extension.url == DATA_ABSENT_REASON_URL }
         end
-        missing_elements -= ['request'] if has_request_data_absent_reason
+        missing_elements -= [CLAIM_RESPONSE_REQUEST] if has_request_data_absent_reason
       end
 
       missing_elements

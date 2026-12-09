@@ -251,6 +251,17 @@ RSpec.describe DaVinciPASTestKit::MustSupportTest, :runnable do
       expect(result.result).to eq('fail')
       expect(result.result_message).to include('Could not find relationship.coding:X12Code in')
     end
+
+    it 'keeps X12Code slice in missing list when the coding system only mentions x12.org' do
+      codings = [
+        { system: 'http://example.org/x12.org/005010/1069', code: '18' }
+      ]
+      create_submit_request(coverage_bundle(relationship_codings: codings), '', [DaVinciPASTestKit::SUBMIT_TAG])
+
+      result = run(test)
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to include('Could not find relationship.coding:X12Code in')
+    end
   end
 
   describe 'ClaimResponse.request with DataAbsentReason' do
