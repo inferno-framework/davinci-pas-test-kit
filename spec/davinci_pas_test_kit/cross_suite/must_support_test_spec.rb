@@ -300,16 +300,17 @@ RSpec.describe DaVinciPASTestKit::MustSupportTest, :runnable do
   end
 
   describe 'v2.2.1 $submit response notifications' do
-    def must_support_test(resource_type:, profile_key:, ig_version: 'v2.2.1', operation: 'submit')
+    def must_support_test(resource_type:, profile_key:, include_notifications: true)
       Class.new(described_class) do
         config(
           options: {
             resource_type:,
             profile_key:,
             user_input_validation: true,
-            ig_version:,
+            ig_version: 'v2.2.1',
             type: 'response',
-            operation:
+            operation: 'submit',
+            include_notifications:
           }
         )
       end
@@ -369,17 +370,6 @@ RSpec.describe DaVinciPASTestKit::MustSupportTest, :runnable do
       expect(result.result_message).to include('in the 1 provided Bundle resource(s)')
     end
 
-    it 'does not assess notifications for requests' do
-      create_notification(notification_bundle(response_bundle), DaVinciPASTestKit::MUST_SUPPORT_NOTIFICATION_TAG)
-
-      result = run(Class.new(described_class) do
-        config(options: { resource_type: 'ClaimResponse', profile_key: 'claimresponse', user_input_validation: true,
-                          ig_version: 'v2.2.1', type: 'request', operation: 'submit' })
-      end)
-      expect(result.result).to eq('skip')
-      expect(result.result_message).to include('No ClaimResponse resources were found')
-    end
-
     it 'assesses notifications whatever the PAS client responded' do
       create_notification(notification_bundle(response_bundle), DaVinciPASTestKit::MUST_SUPPORT_NOTIFICATION_TAG,
                           status: nil)
@@ -400,22 +390,27 @@ RSpec.describe DaVinciPASTestKit::MustSupportTest, :runnable do
       expect(result.result_message).to include('No ClaimResponse resources were found')
     end
 
-    it 'does not assess notifications for v2.0.1' do
+    it 'does not assess notifications without the include_notifications option' do
       create_notification(notification_bundle(response_bundle), DaVinciPASTestKit::REST_HOOK_EVENT_NOTIFICATION_TAG)
+      create_notification(notification_bundle(response_bundle), DaVinciPASTestKit::MUST_SUPPORT_NOTIFICATION_TAG)
 
       result = run(must_support_test(resource_type: 'ClaimResponse', profile_key: 'claimresponse',
-                                     ig_version: 'v2.0.1'))
+                                     include_notifications: false))
       expect(result.result).to eq('skip')
       expect(result.result_message).to include('No ClaimResponse resources were found')
     end
 
-    it 'does not assess notifications for $inquire responses' do
-      create_notification(notification_bundle(response_bundle), DaVinciPASTestKit::MUST_SUPPORT_NOTIFICATION_TAG)
+    it 'sets the include_notifications option only on the v2.2.1 client $submit response tests' do
+      tests = [DaVinciPASTestKit::DaVinciPASV201, DaVinciPASTestKit::DaVinciPASV221].flat_map do |version_module|
+        version_module.constants.map { |name| version_module.const_get(name) }
+      end
+      tests = tests.select { |klass| klass.is_a?(Class) && klass < described_class }
+      with_option, without_option = tests.partition { |klass| klass.config.options[:include_notifications] }
+      client_submit_response = /\ADaVinciPASTestKit::DaVinciPASV221::ClientSubmitResponseMustSupport/
 
-      result = run(must_support_test(resource_type: 'ClaimResponse', profile_key: 'claiminquiryresponse',
-                                     operation: 'inquire'))
-      expect(result.result).to eq('skip')
-      expect(result.result_message).to include('No ClaimResponse resources were found')
+      expect(with_option).to_not be_empty
+      expect(with_option.map(&:name)).to all(match(client_submit_response))
+      expect(without_option.map(&:name)).to_not include(match(client_submit_response))
     end
   end
 

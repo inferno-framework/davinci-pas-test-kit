@@ -235,7 +235,7 @@ module DaVinciPASTestKit
         end
       end
 
-      # Only v2.2.1 assesses notifications - see MustSupportDataGathering#tags.
+      # Only v2.2.1 assesses notifications - see MustSupportTestGenerator#include_notifications?
       def notifications_description
         return '' unless operation == 'submit' && ig_version == 'v2.2.1'
 
