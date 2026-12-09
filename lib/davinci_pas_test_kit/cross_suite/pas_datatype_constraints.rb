@@ -64,7 +64,7 @@ module DaVinciPASTestKit
 
     # The Timing and Quantity data type profiles were introduced in PAS v2.2.
     def pas_datatype_constraints_enabled?(version)
-      version.to_s.delete_prefix('v').match?(/\A2\.2(\.|\z)/)
+      PASConstants.pas_v2_2?(version)
     end
 
     private

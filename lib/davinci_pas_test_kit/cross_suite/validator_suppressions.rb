@@ -4,10 +4,11 @@ module DaVinciPASTestKit
   # * V221_SUPPRESSIONS is the targeted list used by the v2.2.1 suites. Each entry is anchored to a
   #   specific unactionable failure mode confirmed to still occur in current validator output
   #   (HL7 validator 6.9.x) for v2.2.1 profiles, IG examples, and test kit payloads.
+  # * V221_PACKAGE_CONFLICT_SUPPRESSIONS and V221_LOCATED_PACKAGE_CONFLICT_SUPPRESSIONS cover failures
+  #   that come from the v2.2.1 IG's package dependencies, so they apply to the v2.2.1 suites only.
   # * LEGACY_SUPPRESSIONS is the previous list, retained unchanged for the v2.0.1 suites.
   #
-  # The v2.2.1 suites match only V221_SUPPRESSED_MESSAGES; the v2.0.1 suites match the union of
-  # both lists (V201_SUPPRESSED_MESSAGES).
+  # The suites call v221_suppressed_message? or v201_suppressed_message? (end of this file).
   #
   # rubocop:disable Layout/LineLength
   V221_SUPPRESSIONS = [
@@ -59,6 +60,59 @@ module DaVinciPASTestKit
     %r{The extension http://hl7\.org/fhir/us/davinci-pas/StructureDefinition/extension-revenueUnitRateLimit( v[\d.]+)? is not allowed to be used at this point \(this element is \[(?:BackboneElement, )?ClaimResponse\.addItem\]},
     %r{The extension http://hl7\.org/fhir/us/davinci-pas/StructureDefinition/extension-serviceItemRequestType( v[\d.]+)? is not allowed to be used at this point \(this element is \[(?:BackboneElement, )?ClaimResponse\.addItem\]},
     %r{The extension http://hl7\.org/fhir/us/davinci-pas/StructureDefinition/extension-certificationType( v[\d.]+)? is not allowed to be used at this point \(this element is \[(?:BackboneElement, )?ClaimResponse\.addItem\]}
+  ].freeze
+
+  # CRD 2.2.1 codes of each CRD value set that CRD 2.1.0's coverage-information extension binds
+  # (required bindings only; the extensible ones give warnings). Used by V221_PACKAGE_CONFLICT_SUPPRESSIONS.
+  CRD_221_CODES_BY_CRD_210_VALUE_SET = {
+    'coverageInfo' => %w[not-covered covered conditional indeterminate],
+    'coveragePaDetail' => %w[no-auth auth-needed satisfied performpa conditional indeterminate],
+    'AdditionalDocumentation' => %w[clinical admin patient conditional indeterminate],
+    'DocReason' => %w[withpa withclaim withorder retain-doc],
+    'informationNeeded' => %w[performer location timeframe contract-window detail-code]
+  }.freeze
+
+  # PAS 2.2.1 loads CRD 2.2.1, but its only DTR is 2.1.0 (through CDex 2.1.0), which uses CRD 2.1.0, so
+  # a DTR 2.2.0 QuestionnaireResponse is checked against DTR 2.1.0 and CRD 2.1.0 definitions. Each
+  # pattern is anchored on the 2.1.0 definition and, where the message names one, on codes valid in DTR
+  # 2.2.0 or CRD 2.2.1 (dtrx-1 is the exception, see below). Remove once the suites load a PAS version
+  # that no longer brings in DTR 2.1.0 (https://github.com/inferno-framework/davinci-pas-test-kit/issues/116).
+  V221_PACKAGE_CONFLICT_SUPPRESSIONS = [
+    # DTR intendedUse binds CRD 2.1.0's DocReason, so a CRD 2.2.1 DocReason coding, which DTR 2.2.0
+    # requires, fails it.
+    %r{None of the codings provided are in the value set '[^']*' \(http://hl7\.org/fhir/us/davinci-crd/ValueSet/DocReason\|2\.1\.0\), and a coding from this value set is required\) \(codes = (?:[^()]*, )?http://hl7\.org/fhir/us/davinci-crd/CodeSystem/coverage-information-codes#(?:withpa|withclaim|withorder|retain-doc)(?:, [^()]*)?\)},
+    # DTR 2.1.0's QuestionnaireResponse profile pins CRD 2.1.0's coverage-information extension, so
+    # each coded sub-extension is checked against the CRD 2.1.0 value set: codes it shares with CRD
+    # 2.2.1 are looked up in CRD 2.2.1's CodeSystem/temp, which no longer has them, and codes new in
+    # CRD 2.2.1 have no system in the CRD 2.1.0 value set. Suppressed only for a code in the CRD 2.2.1
+    # version of the same value set, so a code that is valid elsewhere in coverage-information still
+    # fails the binding of the element it is used in.
+    *CRD_221_CODES_BY_CRD_210_VALUE_SET.flat_map do |value_set, codes|
+      code = "(?:#{codes.map { |c| Regexp.escape(c) }.join('|')})"
+      value_set_url = Regexp.escape("http://hl7.org/fhir/us/davinci-crd/ValueSet/#{value_set}|2.1.0")
+      [
+        /The value provided \('#{code}'\) was not found in the value set '[^']*' \(#{value_set_url}\), and a code is required from this value set/,
+        /The System URI could not be determined for the code '#{code}' in the ValueSet '#{value_set_url}'/
+      ]
+    end,
+    # DTR 2.1.0's QuestionnaireResponse profile requires 2..* qr-context; DTR 2.2.0 allows 0..*.
+    %r{Slice 'QuestionnaireResponse\.extension:context' for extension 'http://hl7\.org/fhir/us/davinci-dtr/StructureDefinition/qr-context': minimum required = 2, but only found [01] \(from http://hl7\.org/fhir/us/davinci-dtr/StructureDefinition/dtr-questionnaireresponse\|2\.1\.0\)},
+    # DTR 2.2.0 replaced the information-origin source code auto with auto-client and auto-server.
+    %r{The value provided \('(?:auto-client|auto-server)'\) was not found in the value set '[^']*' \(http://hl7\.org/fhir/us/davinci-dtr/ValueSet/informationOrigins\|2\.1\.0\)},
+    # DTR 2.1.0's information-origin invariant dtrx-1 only treats auto as automatic, so a DTR 2.2.0
+    # auto-client or auto-server answer without an author, as DTR 2.2.0 requires, fails it. The message
+    # doesn't name the source code or, as reported, the DTR version, so this also hides an override or
+    # manual answer without an author, which fails dtrx-1 in both versions. DtrInformationOriginConstraint
+    # checks dtrx-1 itself and reports those.
+    %r{Constraint failed: dtrx-1: 'If source is 'override' or 'manual' then an author SHALL be supplied, otherwise author is prohibited\.' \(defined in http://hl7\.org/fhir/us/davinci-dtr/StructureDefinition/information-origin(?:\|2\.1\.0)?\)}
+  ].freeze
+
+  # Matched with the message location. The CodeSystem/temp lookup for a coverage-information code (see
+  # above) is reported without its value set, and the same message on a Coding (an intendedUse coding
+  # from CodeSystem/temp) is a real error, so this matches code-typed extension values only. A code in
+  # the wrong sub-extension is still reported through its binding error.
+  V221_LOCATED_PACKAGE_CONFLICT_SUPPRESSIONS = [
+    %r{\.extension\[\d+\]\.value\.ofType\(code\)\.code: Unknown code '(?:#{CRD_221_CODES_BY_CRD_210_VALUE_SET.values.flatten.uniq.map { |c| Regexp.escape(c) }.join('|')})' in the CodeSystem 'http://hl7\.org/fhir/us/davinci-crd/CodeSystem/temp' version '2\.2\.1'}
   ].freeze
 
   # This list captures all validator messages suppressed for the v2.0.1 suites
@@ -223,9 +277,21 @@ module DaVinciPASTestKit
   # rubocop:enable Layout/LineLength
 
   # Validator messages are of the form `<ResourceType>: <FHIRPath>: <message>`. This prefix is
-  # stripped before matching messages against the suppressions.
+  # stripped before matching messages against the suppressions, except the located ones
+  # (V221_LOCATED_PACKAGE_CONFLICT_SUPPRESSIONS).
   VALIDATOR_MESSAGE_LOCATION_PREFIX = /\A\S+: \S+: /
 
-  V221_SUPPRESSED_MESSAGES = Regexp.union(V221_SUPPRESSIONS)
+  # Matched without the message location, so it doesn't include V221_LOCATED_PACKAGE_CONFLICT_SUPPRESSIONS.
+  # Use v221_suppressed_message? to apply every v2.2.1 suppression.
+  V221_SUPPRESSED_MESSAGES = Regexp.union(V221_SUPPRESSIONS + V221_PACKAGE_CONFLICT_SUPPRESSIONS)
   V201_SUPPRESSED_MESSAGES = Regexp.union(LEGACY_SUPPRESSIONS + V221_SUPPRESSIONS)
+
+  def self.v221_suppressed_message?(message)
+    V221_SUPPRESSED_MESSAGES.match?(message.sub(VALIDATOR_MESSAGE_LOCATION_PREFIX, '')) ||
+      V221_LOCATED_PACKAGE_CONFLICT_SUPPRESSIONS.any? { |pattern| pattern.match?(message) }
+  end
+
+  def self.v201_suppressed_message?(message)
+    V201_SUPPRESSED_MESSAGES.match?(message.sub(VALIDATOR_MESSAGE_LOCATION_PREFIX, ''))
+  end
 end
