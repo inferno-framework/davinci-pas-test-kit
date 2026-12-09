@@ -40,7 +40,8 @@ module DaVinciPASTestKit
           user_input_validation: true,
           ig_version: 'v2.2.1',
           type: 'response',
-          operation: 'submit'
+          operation: 'submit',
+          include_notifications: true
         }
       )
     end

@@ -55,11 +55,9 @@ module DaVinciPASTestKit
       end
     end
 
-    # v2.2.1 $submit responses also include the notifications Inferno sends after pended responses
+    # include_notifications is set by the generator on the v2.2.1 client $submit response tests
     def tags
-      return [tag] unless type == 'response' && operation == 'submit' && ig_version == 'v2.2.1'
-
-      [tag, *NOTIFICATION_TAGS]
+      config.options[:include_notifications] ? [tag, *NOTIFICATION_TAGS] : [tag]
     end
 
     def tagged_resources
