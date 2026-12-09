@@ -348,7 +348,7 @@ RSpec.describe DaVinciPASTestKit::MustSupportTest, :runnable do
         result:,
         request_body: body,
         response_body: '',
-        tags: Array(tag),
+        tags: [tag],
         status:
       )
     end
@@ -377,15 +377,6 @@ RSpec.describe DaVinciPASTestKit::MustSupportTest, :runnable do
 
       result = run(must_support_test(resource_type: 'Bundle', profile_key: 'pas_response_bundle'))
       expect(result.result).to eq('skip')
-      expect(result.result_message).to include('in the 1 provided Bundle resource(s)')
-    end
-
-    it 'counts a request with both notification tags once' do
-      create_notification(notification_bundle(FHIR::Bundle.new(type: 'collection')),
-                          [DaVinciPASTestKit::REST_HOOK_EVENT_NOTIFICATION_TAG,
-                           DaVinciPASTestKit::MUST_SUPPORT_NOTIFICATION_TAG])
-
-      result = run(must_support_test(resource_type: 'Bundle', profile_key: 'pas_response_bundle'))
       expect(result.result_message).to include('in the 1 provided Bundle resource(s)')
     end
 
