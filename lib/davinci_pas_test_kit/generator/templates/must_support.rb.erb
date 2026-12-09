@@ -48,7 +48,8 @@ module DaVinciPASTestKit
           user_input_validation: <% if (system == 'server' && request_type.include?('request')) || (system == 'client' && request_type.include?('response')) %>true<% else %>false<% end %>,
           ig_version: '<%= profile_metadata.version %>',
           type: '<%= type %>',
-          operation: '<%= operation %>'
+          operation: '<%= operation %>'<% if include_notifications? %>,
+          include_notifications: true<% end %>
         }
       )
     end

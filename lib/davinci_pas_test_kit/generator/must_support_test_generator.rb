@@ -132,6 +132,11 @@ module DaVinciPASTestKit
         end
       end
 
+      # Notifications Inferno sends after pended $submit responses count as $submit responses
+      def include_notifications?
+        system == 'client' && type == 'response' && operation == 'submit' && ig_metadata.ig_version == 'v2.2.1'
+      end
+
       def tests_conf_6?
         ig_metadata.ig_version.starts_with?('v2.2') &&
           system == 'server' &&
