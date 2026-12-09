@@ -169,7 +169,7 @@ RSpec.describe DaVinciPASTestKit::SubscriptionReadEndpoint, :request do
 
       expect(last_response.status).to eq(500)
       expect(response_resource).to be_a(FHIR::OperationOutcome)
-      expect(response_resource.issue.first.details.text).to include('Unable to find test run')
+      expect(response_resource.issue.first.details.text).to include('Inferno could not find an active test run')
     end
 
     it 'returns a 500 no-session OperationOutcome for a token that cannot be decoded' do
@@ -177,7 +177,7 @@ RSpec.describe DaVinciPASTestKit::SubscriptionReadEndpoint, :request do
 
       expect(last_response.status).to eq(500)
       expect(response_resource).to be_a(FHIR::OperationOutcome)
-      expect(response_resource.issue.first.details.text).to include('Unable to find test run')
+      expect(response_resource.issue.first.details.text).to include('Inferno could not find an active test run')
     end
   end
 
