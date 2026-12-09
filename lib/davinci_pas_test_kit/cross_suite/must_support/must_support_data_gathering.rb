@@ -10,7 +10,8 @@ module DaVinciPASTestKit
     X12_SLICE = 'Coverage.relationship.coding:X12Code'.freeze
     X12_CHILD = 'relationship.coding:X12Code.code'.freeze
     DATA_ABSENT_REASON_URL = 'http://hl7.org/fhir/StructureDefinition/data-absent-reason'.freeze
-    # Notifications Inferno sends to the PAS client
+    # Notifications Inferno sends to the PAS client. Each one carries exactly one of these tags: they are
+    # loaded one tag at a time, so a notification with both would be listed twice in the test's requests.
     NOTIFICATION_TAGS = [REST_HOOK_EVENT_NOTIFICATION_TAG, MUST_SUPPORT_NOTIFICATION_TAG].freeze
 
     # - Coverage.relationship.coding:X12Code has an empty required binding discriminator values
@@ -75,8 +76,7 @@ module DaVinciPASTestKit
     end
 
     def fetch_tagged_resources
-      # Each tag is loaded separately, so a request with more than one would repeat
-      Array(must_support_requests).uniq(&:id).flat_map { |req| resources_from_request(req) }
+      Array(must_support_requests).flat_map { |req| resources_from_request(req) }
     end
 
     def resources_from_request(req)
