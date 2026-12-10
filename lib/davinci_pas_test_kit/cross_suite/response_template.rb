@@ -1,11 +1,8 @@
 require_relative 'custom_extension_removal'
 
 module DaVinciPASTestKit
-  # Instantiates a tester-provided response template (parsed JSON) using values from a request. A string that
-  # is exactly one `{{fhirpath}}` token is replaced by the typed results, while tokens within longer strings are
-  # replaced by their primitive results joined with commas. A `{ "$forEach": ..., "template": ... }` object
-  # becomes a copy of the template for each result, in which `%current` refers to that result. See the
-  # "Response Instantiation" section of docs/Controlling-Simulated-Responses.md for details.
+  # Instantiates a tester-provided response template (parsed JSON) with values from a request - see the
+  # "Response Instantiation" section of docs/Controlling-Simulated-Responses.md.
   class ResponseTemplate
     # Raised when the template's structure is invalid. Messages can be shown to the tester as-is.
     class TemplateError < StandardError; end
@@ -122,8 +119,7 @@ module DaVinciPASTestKit
       results.map { |result| result['element'] }.compact
     end
 
-    # Resources and Bundle entries are copied as they are. Extensions not published by HL7 are removed from
-    # other elements, including copied extensions themselves.
+    # Resources and Bundle entries are copied as they are. Other elements lose extensions not published by HL7.
     def copy_element(result)
       element = result['element']
       return element unless element.is_a?(Hash)

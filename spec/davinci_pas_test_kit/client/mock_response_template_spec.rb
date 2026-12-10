@@ -2,13 +2,9 @@ require 'active_support/testing/time_helpers'
 require_relative '../../../lib/davinci_pas_test_kit/client/response_generator'
 require_relative '../../../lib/davinci_pas_test_kit/cross_suite/fhirpath_utils'
 
-# Checks that the responses Inferno mocks can be specified as tester-provided response templates: each template
-# in spec/fixtures/response_templates, instantiated against a request and updated as Inferno updates tester-provided
-# responses, must match the mocked response for that request.
-#
-# FHIRPath results come from spec/fixtures/response_templates/fhirpath_recordings.json, recorded from the FHIRPath
-# service. To re-record after changing a template or request fixture, run the FHIRPath service and then run this
-# spec with FHIRPATH_RECORD_URL set to the service's URL, e.g., http://localhost:6789.
+# Checks that each template in spec/fixtures/response_templates produces Inferno's mocked response for a request.
+# FHIRPath results are replayed from fhirpath_recordings.json in that folder. To re-record them, run this spec
+# with FHIRPATH_RECORD_URL set to a running FHIRPath service, e.g., http://localhost:6789.
 module MockResponseTemplates
   FIXTURES_DIR = File.join(__dir__, '../../fixtures')
   TEMPLATES_DIR = File.join(FIXTURES_DIR, 'response_templates')

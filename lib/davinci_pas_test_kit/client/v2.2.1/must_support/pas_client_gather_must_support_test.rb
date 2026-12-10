@@ -77,9 +77,8 @@ module DaVinciPASTestKit
       end
 
       # Inferno returns a tester-provided response as fhir_models reads it, which drops malformed resources,
-      # unless fhir_models can't read it at all - see ResponseGenerator#update_tester_provided_response. A
-      # response template is instantiated first, and fhir_models would drop its $forEach objects, so it is
-      # checked as written.
+      # unless fhir_models can't read it at all - see ResponseGenerator#update_tester_provided_response.
+      # Templates are checked as written, since fhir_models would drop their $forEach objects.
       def as_returned(response)
         return response if response.is_a?(Hash) && ResponseTemplate.template?(response.to_json)
 
