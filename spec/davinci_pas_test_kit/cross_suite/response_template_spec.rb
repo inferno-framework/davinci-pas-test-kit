@@ -206,8 +206,13 @@ RSpec.describe DaVinciPASTestKit::ResponseTemplate do
     it 'raises a TemplateError for a $forEach object without exactly an expression and a template' do
       expect { instantiate('item' => [{ '$forEach' => items, 'other' => {} }]) }
         .to raise_error(described_class::TemplateError, /must contain only.*found keys "\$forEach", "other"/)
+    end
+
+    it 'raises a TemplateError for a $forEach object without an expression' do
       expect { instantiate('item' => [{ '$forEach' => '', 'template' => {} }]) }
-        .to raise_error(described_class::TemplateError, /must contain only/)
+        .to raise_error(described_class::TemplateError, /"\$forEach" value must be a FHIRPath expression, but found ""/)
+      expect { instantiate('item' => [{ '$forEach' => 5, 'template' => {} }]) }
+        .to raise_error(described_class::TemplateError, /but found 5\./)
     end
 
     it 'raises a TemplateError for %current outside of a $forEach template' do
@@ -219,6 +224,11 @@ RSpec.describe DaVinciPASTestKit::ResponseTemplate do
   it 'raises a TemplateError when the template is not an object' do
     expect { described_class.new(request_bundle, evaluator).instantiate([]) }
       .to raise_error(described_class::TemplateError, /must be a JSON object/)
+  end
+
+  it 'raises a TemplateError when the template is itself a $forEach object' do
+    expect { instantiate('$forEach' => 'Bundle.entry', 'template' => {}) }
+      .to raise_error(described_class::TemplateError, /can't be a "\$forEach" object/)
   end
 
   describe '.template?' do

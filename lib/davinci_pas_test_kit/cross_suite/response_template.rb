@@ -29,9 +29,15 @@ module DaVinciPASTestKit
     # @param template [Hash] parsed JSON.
     # @return [Hash] the instantiated JSON.
     def instantiate(template)
-      return instantiate_object(template) if template.is_a?(Hash) && !for_each?(template)
+      raise TemplateError, 'A response template must be a JSON object.' unless template.is_a?(Hash)
 
-      raise TemplateError, 'A response template must be a JSON object.'
+      if for_each?(template)
+        raise TemplateError,
+              "A response template can't be a \"#{FOR_EACH_KEY}\" object: use one within the array whose items " \
+              'it repeats.'
+      end
+
+      instantiate_object(template)
     end
 
     private
@@ -71,10 +77,14 @@ module DaVinciPASTestKit
 
     def expand_for_each(directive)
       expression = directive[FOR_EACH_KEY]
-      unless directive.keys.sort == [FOR_EACH_KEY, TEMPLATE_KEY] && expression.is_a?(String) && expression.present?
+      unless directive.keys.sort == [FOR_EACH_KEY, TEMPLATE_KEY]
         raise TemplateError,
               "A \"#{FOR_EACH_KEY}\" object must contain only a \"#{FOR_EACH_KEY}\" FHIRPath expression and a " \
               "\"#{TEMPLATE_KEY}\", but found keys #{directive.keys.map { |k| "\"#{k}\"" }.join(', ')}."
+      end
+      unless expression.is_a?(String) && expression.present?
+        raise TemplateError,
+              "The \"#{FOR_EACH_KEY}\" value must be a FHIRPath expression, but found #{expression.to_json}."
       end
       if directive[TEMPLATE_KEY].is_a?(Array)
         raise TemplateError,

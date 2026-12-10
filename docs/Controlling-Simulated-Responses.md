@@ -223,8 +223,6 @@ Notes:
 - While the syntax follows CDS Hooks prefetch tokens, Inferno allows additional FHIRPath functions
   beyond the [limited set allowed by CDS Hooks](https://cds-hooks.hl7.org/2026Jan/en/#prefetch-tokens-containing-simpler-fhirpath). See 
   the [FHIRPath Evaluation Limitations](#fhirpath-evaluation-limitations) section for details.
-- `resolve()` is not supported, so to find the entry for a reference, compare entry `fullUrl` values
-  to it, using `%resource` for the request Bundle (see the example below).
 
 #### Repeated Content
 
@@ -244,7 +242,9 @@ the template, `%current` refers to the current result:
 ]
 ```
 
-The copies replace the object in the array, and `$forEach` objects can be nested.
+The copies replace the object in the array. `$forEach` objects can be nested: a nested `$forEach`
+expression can use `%current` for the outer result, but within its template, `%current` refers only to
+the inner result.
 
 #### Mocked Response Template Example
 
@@ -334,7 +334,9 @@ Inferno's use of the HL7 FHIR Validator's FHIRPath engine comes with some restri
   definitions loaded, so functions like `ofType` will work, but types defined in IGs or elsewhere
   cannot be used.
 - The FHIRPath engine may not implement the entire [FHIRPath specification](https://hl7.org/fhirpath/N1/index.html),
-  for example the `resolve()` function is not supported.
+  for example the `resolve()` function is not supported. To find the entry for a reference instead, compare
+  entry `fullUrl` values to it, using `%resource` for the request Bundle, as in the
+  [template example](#mocked-response-template-example).
 
 The Inferno team is open to adding support for additional FHIRPath functions. Please submit a
 [GitHub issue](https://github.com/inferno-framework/davinci-pas-test-kit/issues) with details
