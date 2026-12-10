@@ -7,7 +7,7 @@ module DaVinciPASTestKit
 
   # The validator for resources Inferno sends to the system under test, which may be tester-provided.
   # It doesn't allow extensions beyond those defined in the IGs it loads, so that the system under
-  # test drives its behavior only from standard information. Currently defined by the client suites.
+  # test drives its behavior only from standard information. Defined by the client and server suites.
   # Bundles should be validated with it using PasBundleValidation#perform_no_custom_extensions_validation.
   NO_CUSTOM_EXTENSIONS_VALIDATOR = :no_custom_extensions
 
