@@ -3,6 +3,7 @@ require_relative '../../pended_response_detection'
 require_relative '../../subscription_setup_requirement'
 require_relative '../../client_input_descriptions'
 require_relative '../../../cross_suite/response_selection_utils'
+require_relative '../../../cross_suite/response_template'
 require_relative '../urls'
 
 module DaVinciPASTestKit
@@ -76,8 +77,12 @@ module DaVinciPASTestKit
       end
 
       # Inferno returns a tester-provided response as fhir_models reads it, which drops malformed resources,
-      # unless fhir_models can't read it at all - see ResponseGenerator#update_tester_provided_response
+      # unless fhir_models can't read it at all - see ResponseGenerator#update_tester_provided_response. A
+      # response template is instantiated first, and fhir_models would drop its $forEach objects, so it is
+      # checked as written.
       def as_returned(response)
+        return response if response.is_a?(Hash) && ResponseTemplate.template?(response.to_json)
+
         resource = FHIR.from_contents(response.to_json) if response.is_a?(Hash)
         resource.present? ? resource.to_json : response
       end
