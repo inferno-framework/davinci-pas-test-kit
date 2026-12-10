@@ -1,6 +1,6 @@
 module DaVinciPASTestKit
-  # Removes extensions not published by HL7 from data that Inferno, acting as the payer, copies from a
-  # request into a response, since Inferno doesn't send custom extensions - see NO_CUSTOM_EXTENSIONS_VALIDATOR.
+  # Removes extensions not published by HL7 from data Inferno copies from a request into a response, since
+  # Inferno doesn't send custom extensions - see NO_CUSTOM_EXTENSIONS_VALIDATOR.
   module CustomExtensionRemoval
     HL7_EXTENSION_URL_PREFIX = 'http://hl7.org/fhir/'.freeze
 

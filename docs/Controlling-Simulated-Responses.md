@@ -206,30 +206,31 @@ response references the same Patient record.
 
 How the result is used depends on where the token appears:
 - **Whole value**: if the token is the entire JSON string, it will be replaced by the results themselves,
-  which may be strings, numbers, data types, or whole resources and Bundle entries. Within an array, each
-  result will be inserted in place of the token. Elsewhere, multiple results will become an array and no
-  results will remove the element.
-- **Within text**: if the token is part of a longer string, results that are primitive values (not lists or objects)
-  will be joined with commas and inserted into the text.
+  such as a string, a data type, or a whole resource or Bundle entry. In an array, the results will be
+  inserted in place of the token. Elsewhere, multiple results will become an array and no results will
+  remove the element.
+- **Within text**: if the token is part of a longer string, the primitive results will be joined with
+  commas and inserted into the text.
 
 Notes:
 - Extensions not published by HL7 will be removed from copied data types, as in
-  [mocked responses](#submit-and-inquire-responses). Resources and Bundle entries will be copied as they are.
-- Whole value results keep their type, so a number copied into a text element must be converted, e.g., with
-  `.select(toString())` or `.join(',')`.
+  [mocked responses](#submit-and-inquire-responses). Resources and Bundle entries are copied as they are.
+- Whole value results keep their type, so a number copied into a text element must be converted,
+  e.g., with `.select(toString())`.
 - Inferno supports the raw `today()` function alone as well as with addition
   and subtraction of days, e.g., `{{today()}}`, `{{today() - 7 days}}`, and
   `{{today() + 365 days}}`.
 - While the syntax follows CDS Hooks prefetch tokens, Inferno allows additional FHIRPath functions
   beyond the [limited set allowed by CDS Hooks](https://cds-hooks.hl7.org/2026Jan/en/#prefetch-tokens-containing-simpler-fhirpath). See 
   the [FHIRPath Evaluation Limitations](#fhirpath-evaluation-limitations) section for details.
-- Since `resolve()` is not supported, find the entry for a reference by comparing entry `fullUrl` values
-  to it, using `%resource` to refer to the request Bundle. See the example below.
+- `resolve()` is not supported, so to find the entry for a reference, compare entry `fullUrl` values
+  to it, using `%resource` for the request Bundle (see the example below).
 
 #### Repeated Content
 
 To repeat content for each result of a FHIRPath expression, such as a `ClaimResponse.item` for each
-`Claim.item`, use an object with the expression under `$forEach` and the content under `template`:
+`Claim.item`, use an object with the expression in `$forEach` and the content in `template`. Within
+the template, `%current` refers to the current result:
 
 ```
 "item": [
@@ -237,39 +238,34 @@ To repeat content for each result of a FHIRPath expression, such as a `ClaimResp
     "$forEach": "entry.resource.ofType(Claim).item",
     "template": {
       "itemSequence": "{{%current.sequence}}",
-      "adjudication": [ ... ]
+      ... adjudication ...
     }
   }
 ]
 ```
 
-Within the template, `%current` will refer to the result being repeated. The copies will replace the object
-in the array. Nested `$forEach` objects are supported, with `%current` referring to the innermost result.
+The copies replace the object in the array, and `$forEach` objects can be nested.
 
 #### Mocked Response Template Example
 
-Inferno's mocked `$submit` and `$inquire` responses can be specified as tester-provided responses. The
+Inferno's mocked `$submit` and `$inquire` responses can also be written as tester-provided responses.
+Templates for each are in the test kit's
 [response templates folder](https://github.com/inferno-framework/davinci-pas-test-kit/tree/main/spec/fixtures/response_templates)
-contains templates that the test kit checks against the mocks, which can be used as starting points.
-For example, the v2.0.1 approval `$submit` template has the following structure:
+and can be used as starting points. For example, the v2.0.1 approval `$submit` template:
 
 ```
 {
   "resourceType": "Bundle",
   "type": "collection",
-  "timestamp": "2025-01-01T00:00:00Z",
   "entry": [
     {
       "fullUrl": "urn:uuid:5f0c6a8e-1d2b-4c7a-9e3f-8b4d2a6c1e70",
       "resource": {
         "resourceType": "ClaimResponse",
         "identifier": ["{{Bundle.entry.resource.ofType(Claim).identifier}}"],
-        "type": "{{Bundle.entry.resource.ofType(Claim).type}}",
-        ... status and use copied in the same way ...
         "patient": {
           "reference": "{{Bundle.entry.where(fullUrl = %resource.entry.resource.ofType(Claim).patient.reference or fullUrl.endsWith('/' + %resource.entry.resource.ofType(Claim).patient.reference)).fullUrl}}"
         },
-        ... insurer and requestor in the same way ...
         "preAuthPeriod": { "start": "{{today()}}", "end": "{{today() + 1 month}}" },
         "item": [
           {
@@ -277,17 +273,17 @@ For example, the v2.0.1 approval `$submit` template has the following structure:
             "template": { "itemSequence": "{{%current.sequence}}", ... }
           }
         ],
-        ...
+        ... other elements ...
       }
     },
     "{{Bundle.entry.where(fullUrl = %resource.entry.resource.ofType(Claim).patient.reference or fullUrl.endsWith('/' + %resource.entry.resource.ofType(Claim).patient.reference))}}",
-    ... insurer and requestor entries in the same way ...
+    ... insurer and requestor entries ...
   ]
 }
 ```
 
-Unlike the mocks, these templates will not include entries referenced by the copied entries or update the
-references within them, and will include an entry more than once if it is referenced more than once.
+Unlike the mocks, templates don't include the entries that copied entries reference, and will include an
+entry twice if it is referenced twice.
 
 #### Inferno Modifications of Tester-provided Responses and Notifications
 

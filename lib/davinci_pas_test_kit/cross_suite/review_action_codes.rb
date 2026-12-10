@@ -35,8 +35,7 @@ module DaVinciPASTestKit
       hashes(element['extension']).select { |extension| extension['url'] == url }
     end
 
-    # The Hash elements of a JSON array. A response template's $forEach object counts as its template, so that
-    # the codes in repeated items are found before the template is instantiated.
+    # The Hash elements of a JSON array, reading a response template's $forEach objects as their templates
     def self.hashes(value)
       return [] unless value.is_a?(Array)
 

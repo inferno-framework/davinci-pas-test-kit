@@ -220,7 +220,7 @@ module DaVinciPASTestKit
 
     # Resolves the user-provided response, using criteria-based selection for must support
     # workflows or the single-response approach for other workflows
-    # and replaces {{fhirpath}} tokens with values from the request.
+    # and instantiates it with values from the request.
     def resolve_user_response(req_bundle)
       user_response = if must_support_workflow?
                         select_must_support_candidate(req_bundle, 'response') do
@@ -266,8 +266,7 @@ module DaVinciPASTestKit
       (REQUIRED_SUBSCRIPTION_STATUS_PARAMETERS - parameters.map(&:name)).empty?
     end
 
-    # Instantiates {{fhirpath}} tokens and $forEach objects in a selected tester-provided response or
-    # notification.
+    # Instantiates a selected tester-provided response or notification.
     # @param message_type [String] 'response' or 'notification', naming the message in warnings.
     def resolve_candidate(candidate, req_bundle, message_type)
       return nil unless candidate.present?
@@ -320,7 +319,7 @@ module DaVinciPASTestKit
 
     # Instantiates the candidate using values from the incoming request, round-tripping the result
     # through the FHIR model to normalize it. The candidate may be a parsed hash (must support workflow)
-    # or the JSON string of a single input, which the waiting test has checked is valid JSON.
+    # or the JSON string of a single input.
     def replace_tokens(candidate, req_bundle, message_type)
       candidate_json = candidate.is_a?(String) ? candidate : candidate.to_json
       return candidate_json unless ResponseTemplate.template?(candidate_json)
