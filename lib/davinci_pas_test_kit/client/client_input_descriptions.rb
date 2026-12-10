@@ -43,6 +43,19 @@ module DaVinciPASTestKit
     'I attest that the PAS client correctly handled the `$submit` and `$inquire` ' \
     'operation responses received from Inferno during this test, making the details ' \
     'available to users without errors.'
+  # v2.2.1 also notifies the client of the final decision on pended $submit requests
+  MUST_SUPPORT_SUBMIT_INQUIRE_ATTEST_V221_TITLE =
+    'PAS client handled the $submit and $inquire responses and notifications without erroring'
+  MUST_SUPPORT_SUBMIT_INQUIRE_ATTEST_V221_DESCRIPTION =
+    %(
+      During this test, the tester will verify that the PAS client handled
+      the `$submit` and `$inquire` operation responses and any notifications of the final decision
+      on pended `$submit` requests, making the result available to the user without failing or erroring.
+    )
+  MUST_SUPPORT_SUBMIT_INQUIRE_ATTEST_V221_MESSAGE =
+    'I attest that the PAS client correctly handled the `$submit` and `$inquire` ' \
+    'operation responses and any notifications received from Inferno during this test, making the details ' \
+    'available to users without errors.'
 
   # Text for the v2.2.1 must support group, where the analysis is a separate group from the receive group
   MUST_SUPPORT_COVERAGE_GROUP_TITLE = 'Must Support Coverage'
@@ -96,7 +109,9 @@ module DaVinciPASTestKit
       pended `$submit` requests during the *Demonstrate Must Support Coverage* group. For each pended request,
       Inferno will [select](https://github.com/inferno-framework/davinci-pas-test-kit/wiki/Controlling-Simulated-Responses#response-option-evaluation)
       and [instantiate](https://github.com/inferno-framework/davinci-pas-test-kit/wiki/Controlling-Simulated-Responses#response-instantiation)
-      a notification to send from this list. If no entries match or instantiation fails, Inferno will
+      a notification to send from this list. If no entries match, instantiation fails, or the selected
+      notification's first entry isn't a SubscriptionStatus with `subscription`, `type`, and `status` parameters,
+      Inferno will
       [mock](https://github.com/inferno-framework/davinci-pas-test-kit/wiki/Controlling-Simulated-Responses#notification-bundle)
       a notification.
     DESCRIPTION

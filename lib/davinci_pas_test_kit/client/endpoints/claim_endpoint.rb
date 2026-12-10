@@ -100,6 +100,10 @@ module DaVinciPASTestKit
       'Inferno did not send a notification after a pended response because there is no Subscription, or the ' \
       'PAS client has updated or deleted it. Run the Subscription Setup tests before re-running this group.'.freeze
 
+    # Inferno updates these SubscriptionStatus parameters on a tester-provided notification, and the notification
+    # checks rely on them - see usable_notification?
+    REQUIRED_SUBSCRIPTION_STATUS_PARAMETERS = %w[subscription type status].freeze
+
     WORKFLOW_TAG_MAP = {
       pended: PENDED_WORKFLOW_TAG,
       denial: DENIAL_WORKFLOW_TAG,
@@ -189,7 +193,8 @@ module DaVinciPASTestKit
       end
       return unless workflow == :pended && operation == 'submit'
 
-      start_notification_job(response_bundle_json, :approval, generated_claim_response_uuid)
+      start_notification_job(response_bundle_json, :approval, generated_claim_response_uuid,
+                             tester_notification: notification_bundle_input(result))
     end
 
     # Sends the final decision on a pended request, using the first matching tester-provided notification or a
@@ -202,9 +207,9 @@ module DaVinciPASTestKit
         return
       end
 
-      @selected_notification = resolve_must_support_notification(req_bundle)
       # Not MUST_SUPPORT_WORKFLOW_TAG, which the $submit and $inquire must support tests load by
       start_notification_job(response_bundle_json, :approval, generated_claim_response_uuid,
+                             tester_notification: resolve_must_support_notification(req_bundle),
                              tags: [MUST_SUPPORT_NOTIFICATION_TAG,
                                     DaVinciPASTestKit.notification_link_tag(notification_link_id)])
     rescue StandardError => e
@@ -234,23 +239,31 @@ module DaVinciPASTestKit
         UserInputResponse.notification_candidates(test, result)
       end
       notification_json = resolve_candidate(notification, req_bundle, 'notification')
-      return notification_json if notification_json.blank? || subscription_status_present?(notification_json)
+      return notification_json if notification_json.blank? || usable_notification?(notification_json)
 
       add_result_warning(
         'Unable to use the selected tester-provided notification, so Inferno will generate a default ' \
-        'notification: it is not a Bundle with a SubscriptionStatus entry.'
+        'notification: it is not a well-formed Bundle whose first entry is a SubscriptionStatus with ' \
+        '`subscription`, `type`, and `status` parameters.'
       )
       nil
     end
 
-    # Whether the notification has the SubscriptionStatus that Inferno updates before sending it
-    def subscription_status_present?(notification_json)
+    # Whether the notification has the SubscriptionStatus that Inferno updates before sending it, where the
+    # notification checks expect it, with the parameters they rely on. fhir_models leaves nil for elements it
+    # can't read, which Inferno's updates and the checks don't expect.
+    def usable_notification?(notification_json)
       notification = FHIR.from_contents(notification_json)
-      notification.is_a?(FHIR::Bundle) && Array(notification.entry).any? do |entry|
-        entry.resource.is_a?(FHIR::Parameters) && Array(entry.resource.parameter).any? do |param|
-          param.name == 'subscription'
-        end
-      end
+      return false unless notification.is_a?(FHIR::Bundle)
+
+      entries = Array(notification.entry)
+      subscription_status = entries.first&.resource
+      return false if entries.any?(&:nil?) || !subscription_status.is_a?(FHIR::Parameters)
+
+      parameters = Array(subscription_status.parameter)
+      return false if parameters.any?(&:nil?) || parameters.any? { |param| Array(param.part).any?(&:nil?) }
+
+      (REQUIRED_SUBSCRIPTION_STATUS_PARAMETERS - parameters.map(&:name)).empty?
     end
 
     # Instantiates {{fhirpath}} tokens and $forEach objects in a selected tester-provided response or
@@ -426,10 +439,6 @@ module DaVinciPASTestKit
 
     def notification_bearer_token
       client_access_token_input(result)
-    end
-
-    def tester_notification_bundle
-      must_support_workflow? ? @selected_notification : notification_bundle_input(result)
     end
 
     def client_subscription_json

@@ -85,12 +85,13 @@ RSpec.describe DaVinciPASTestKit::DaVinciPASV221::PASClientMustSupportNotificati
   describe 'the acceptance test' do
     let(:test) { suite_test(:pas_client_v221_ms_notification_acceptance_test) }
 
-    it 'omits when Inferno returned no pended responses' do
+    it 'passes with an explanation when Inferno returned no pended responses' do
       create_submit_request(response_json(:approval, 'approved-cr'), 'approved')
 
       result = run(test)
 
-      expect(result.result).to eq('omit')
+      expect(result.result).to eq('pass')
+      expect(result.result_message).to include('did not return any pended responses')
     end
 
     it 'skips when a pended response has no notification, naming the request' do
@@ -198,10 +199,10 @@ RSpec.describe DaVinciPASTestKit::DaVinciPASV221::PASClientMustSupportNotificati
   describe 'the Subscriptions conformance test' do
     let(:test) { suite_test(:pas_client_v221_ms_notification_conformance_test) }
 
-    it 'omits rather than requiring a Subscription when Inferno returned no pended responses' do
+    it 'passes rather than requiring a Subscription when Inferno returned no pended responses' do
       create_submit_request(response_json(:approval, 'approved-cr'), 'approved')
 
-      expect(run(test).result).to eq('omit')
+      expect(run(test).result).to eq('pass')
     end
 
     it 'skips when there is no Subscription to check the payload content against' do
@@ -228,12 +229,10 @@ RSpec.describe DaVinciPASTestKit::DaVinciPASV221::PASClientMustSupportNotificati
       expect(result_messages(result, 'warning')).to be_empty
     end
 
-    it 'reports a notification the checks cannot handle and goes on to check the others' do
+    it 'reports a notification that fails an assertion and goes on to check the others' do
       first_response = response_json(:pended, 'first-cr')
       create_submit_request(first_response, 'first')
-      malformed = JSON.parse(notification_json(first_response))
-      malformed['entry'][0]['resource']['parameter'].reject! { |param| param['name'] == 'type' }
-      create_notification(malformed.to_json, 'first')
+      create_notification({ resourceType: 'Parameters' }.to_json, 'first')
       second_response = response_json(:pended, 'second-cr')
       create_submit_request(second_response, 'second')
       second = JSON.parse(notification_json(second_response))
