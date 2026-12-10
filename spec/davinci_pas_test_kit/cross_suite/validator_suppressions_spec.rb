@@ -164,9 +164,10 @@ RSpec.describe DaVinciPASTestKit do
   [
     [DaVinciPASTestKit::DaVinciPASV221::ServerSuite, :default],
     [DaVinciPASTestKit::DaVinciPASV221::ClientSuite, :default],
-    # Must suppress the same messages as the default validator, so tester-provided responses
-    # aren't held to a stricter standard than requests for anything but custom extensions.
-    [DaVinciPASTestKit::DaVinciPASV221::ClientSuite, DaVinciPASTestKit::NO_CUSTOM_EXTENSIONS_VALIDATOR]
+    # Must suppress the same messages as the default validator, so tester-provided content
+    # isn't held to a stricter standard than the system under test's for anything but custom extensions.
+    [DaVinciPASTestKit::DaVinciPASV221::ClientSuite, DaVinciPASTestKit::NO_CUSTOM_EXTENSIONS_VALIDATOR],
+    [DaVinciPASTestKit::DaVinciPASV221::ServerSuite, DaVinciPASTestKit::NO_CUSTOM_EXTENSIONS_VALIDATOR]
   ].each do |suite, validator_name|
     describe "#{suite.title} #{validator_name} validator message exclusions" do
       let(:exclude_message) { suite.fhir_validators[validator_name].first.exclude_message }
@@ -239,9 +240,10 @@ RSpec.describe DaVinciPASTestKit do
   [
     [DaVinciPASTestKit::DaVinciPASV201::ServerSuite, :default],
     [DaVinciPASTestKit::DaVinciPASV201::ClientSuite, :default],
-    # Must suppress the same messages as the default validator, so tester-provided responses
-    # aren't held to a stricter standard than requests for anything but custom extensions.
-    [DaVinciPASTestKit::DaVinciPASV201::ClientSuite, DaVinciPASTestKit::NO_CUSTOM_EXTENSIONS_VALIDATOR]
+    # Must suppress the same messages as the default validator, so tester-provided content
+    # isn't held to a stricter standard than the system under test's for anything but custom extensions.
+    [DaVinciPASTestKit::DaVinciPASV201::ClientSuite, DaVinciPASTestKit::NO_CUSTOM_EXTENSIONS_VALIDATOR],
+    [DaVinciPASTestKit::DaVinciPASV201::ServerSuite, DaVinciPASTestKit::NO_CUSTOM_EXTENSIONS_VALIDATOR]
   ].each do |suite, validator_name|
     describe "#{suite.title} #{validator_name} validator message exclusions" do
       let(:exclude_message) { suite.fhir_validators[validator_name].first.exclude_message }

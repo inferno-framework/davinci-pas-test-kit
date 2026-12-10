@@ -88,6 +88,14 @@ RSpec.describe DaVinciPASTestKit::DaVinciPASV221::PASClientGatherMustSupportTest
     expect(result.result_message).to include('so Inferno will not send notifications')
   end
 
+  it 'expects notifications for a pended response template, whose $forEach items fhir_models would drop' do
+    template = File.read(File.join(__dir__, '../../../fixtures/response_templates/submit_pended_v2.2.1.json'))
+    result = run(test, session_url_path:, ms_submit_responses: [JSON.parse(template)].to_json)
+
+    expect(result.result).to eq('skip')
+    expect(result.result_message).to include('no Subscription exists to receive the notifications')
+  end
+
   it 'waits without a Subscription when the responses input is not usable, leaving it to be reported later' do
     result = run(test, session_url_path:, ms_submit_responses: '{')
 
