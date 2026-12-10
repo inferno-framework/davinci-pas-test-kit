@@ -3,7 +3,7 @@
 # tester-provided Subscription, as opposed to the :default validators used for content from the
 # system under test, which may contain custom extensions.
 RSpec.describe 'Suite :no_custom_extensions validator', :runnable do # rubocop:disable RSpec/DescribeClass
-  let(:suite_id) { 'davinci_pas_client_suite_v221' }
+  let(:suite_id) { 'davinci_pas_server_suite_v201' }
   let(:runnable) { instance_double(Inferno::Test, add_message: nil, test_session_id: test_session.id) }
   let(:custom_extension_url) { 'http://example.org/fhir/StructureDefinition/custom-extension' }
   let(:claim_response) do
@@ -48,6 +48,7 @@ RSpec.describe 'Suite :no_custom_extensions validator', :runnable do # rubocop:d
       runnable.id.to_s.end_with?('subscriptions_r4_server_subscription_conformance')
     end
 
+    expect(conformance_test).to_not be_nil
     expect(conformance_test.find_validator(:no_custom_extensions)).to eq(suite.find_validator(:no_custom_extensions))
   end
 
@@ -58,6 +59,7 @@ RSpec.describe 'Suite :no_custom_extensions validator', :runnable do # rubocop:d
     'v2.2.1 server' => DaVinciPASTestKit::DaVinciPASV221::ServerSuite
   }.each do |name, suite|
     describe "in the #{name} suite" do
+      let(:suite_id) { suite.id }
       let(:no_custom_extensions_validator) { suite.find_validator(:no_custom_extensions) }
       let(:default_validator) { suite.find_validator(:default) }
 

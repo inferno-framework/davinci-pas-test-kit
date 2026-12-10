@@ -97,8 +97,8 @@ module DaVinciPASTestKit
         end
       end
 
-      # Used to verify tester-provided content that Inferno sends, such as the Subscription in the Subscriptions
-      # Test Kit's Subscription conformance test, doesn't contain extensions not defined in the IGs.
+      # Used to verify that tester-provided content Inferno sends doesn't contain extensions not defined in the
+      # IGs.
       fhir_resource_validator NO_CUSTOM_EXTENSIONS_VALIDATOR do
         igs(*V201_VALIDATOR_IGS)
 
