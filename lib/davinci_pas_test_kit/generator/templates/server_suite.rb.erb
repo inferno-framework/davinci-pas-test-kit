@@ -95,6 +95,21 @@ module DaVinciPASTestKit
         end
       end
 
+      # Used to verify tester-provided content that Inferno sends, such as the Subscription in the Subscriptions
+      # Test Kit's Subscription conformance test, doesn't contain extensions not defined in the IGs.
+      fhir_resource_validator NO_CUSTOM_EXTENSIONS_VALIDATOR do
+        igs(*<%= validator_igs_constant %>)
+
+        exclude_message do |message|
+          <%= suppressed_messages_constant %>.match?(message.message.sub(VALIDATOR_MESSAGE_LOCATION_PREFIX, ''))
+        end
+
+        validation_context do
+          snomedCT SNOMED_CT_US_EDITION
+          extensions [] # no extensions not in the spec
+        end
+      end
+
       input :server_endpoint,
             title: 'FHIR Server Endpoint URL',
             description: 'Insert the FHIR server endpoint URL for PAS'
