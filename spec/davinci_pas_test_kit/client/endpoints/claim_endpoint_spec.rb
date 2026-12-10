@@ -459,6 +459,24 @@ RSpec.describe DaVinciPASTestKit::AbstractGatherMustSupportTest, :request do
       expect(returned_claim_response.preAuthRef).to eq('ReferralAuthorizationExample')
     end
 
+    it 'generates a default response with a warning when a token is not within a JSON string' do
+      # The response tests check their input is valid JSON before waiting, so this covers one that doesn't
+      unchecked_test = Class.new(test) do
+        def assert_valid_json(*); end
+      end
+      response_text = response_json.to_json.sub('"preauthorization"', '{{Bundle.entry.first().resource.use}}')
+      result = run(unchecked_test, session_url_path:, approval_json_response: response_text)
+      expect(result.result).to eq('wait')
+
+      post_json(submit_url, submit_request_json)
+
+      expect(last_response.status).to be(200)
+      expect(returned_claim_response).to be_a(FHIR::ClaimResponse)
+      expect(result_warnings(result)).to contain_exactly(
+        a_string_matching(/Unable to use the selected tester-provided response.*it is not valid JSON\./)
+      )
+    end
+
     it 'generates a default response with a warning when the FHIRPath service fails during token replacement' do
       response_json['entry'][0]['resource']['id'] = 'approval-bundle'
       response_json['entry'][0]['resource']['preAuthRef'] = '{{Bundle.id}}'
