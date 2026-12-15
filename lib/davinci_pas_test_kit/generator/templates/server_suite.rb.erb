@@ -87,14 +87,23 @@ module DaVinciPASTestKit
         igs(*<%= validator_igs_constant %>)
         
         exclude_message do |message|
-          DaVinciPASTestKit.<%= suppressed_message_method %>(message.message)
+          <%= suppressed_messages_constant %>.match?(message.message.sub(VALIDATOR_MESSAGE_LOCATION_PREFIX, ''))
         end
 
         validation_context do
           snomedCT SNOMED_CT_US_EDITION
         end
       end
+<% if dtr_validator? %>
+      # Validates DTR QuestionnaireResponse Bundles - see DTR_QR_BUNDLE_VALIDATOR.
+      fhir_resource_validator DTR_QR_BUNDLE_VALIDATOR do
+        igs(*V221_DTR_VALIDATOR_IGS)
 
+        validation_context do
+          snomedCT SNOMED_CT_US_EDITION
+        end
+      end
+<% end %>
       input :server_endpoint,
             title: 'FHIR Server Endpoint URL',
             description: 'Insert the FHIR server endpoint URL for PAS'

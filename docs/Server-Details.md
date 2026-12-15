@@ -35,7 +35,14 @@ IG requirements individually and used in aggregate to determine whether
 required features and functionality are present. HL7® FHIR® resources are 
 validated with the Java validator using `tx.fhir.org` as the terminology server.
 
-The v2.2.1 suite validates resources against the PAS 2.2.1 and US Core 6.1.0 implementation guides.
+The v2.2.1 suite validates resources against the PAS 2.2.1 and US Core 6.1.0 implementation guides. In addition,
+a Bundle that a Claim references from the `AdditionalInformation` slice of `Claim.supportingInfo` is
+validated against the [DTR QuestionnaireResponse Bundle](https://hl7.org/fhir/us/davinci-dtr/2.2.0/StructureDefinition-DTR-QRBundle.html)
+profile from DTR 2.2.0, as the note on the [PAS Claim profile](https://hl7.org/fhir/us/davinci-pas/2.2.1/StructureDefinition-profile-claim.html)
+describes. PAS 2.2.1 doesn't depend on DTR, since DTR depends on PAS, and the only DTR version it
+loads is 2.1.0, through CDex 2.1.0. So these Bundles are validated with a separate validator
+configuration that loads DTR 2.2.0 and validates them against its DTR QuestionnaireResponse Bundle
+profile.
 
 These tests do not currently test the full scope of the IG. See the *Testing Limitations* section below 
 for more details about the current scope of the tests and the reasons that some details have been left out.

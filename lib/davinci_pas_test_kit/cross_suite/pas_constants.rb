@@ -6,11 +6,11 @@ module DaVinciPASTestKit
     CLAIM_INQUIRY_PROFILE = 'http://hl7.org/fhir/us/davinci-pas/StructureDefinition/profile-claim-inquiry'.freeze
     CLAIM_INQUIRY_RESPONSE_PROFILE = 'http://hl7.org/fhir/us/davinci-pas/StructureDefinition/profile-claiminquiryresponse'.freeze
     DATA_ABSENT_REASON_EXTENSION_URL = 'http://hl7.org/fhir/StructureDefinition/data-absent-reason'.freeze
-    DTR_INFORMATION_ORIGIN_EXTENSION_URL =
-      'http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/information-origin'.freeze
-    # information-origin source codes that dtrx-1 treats as automatic: auto (DTR 2.1.0), auto-client and
-    # auto-server (DTR 2.2.0).
-    DTR_AUTOMATIC_INFORMATION_ORIGIN_SOURCES = %w[auto auto-client auto-server].freeze
+    # The PAS Claim profile's note says the Bundle option of the AdditionalInformation supportingInfo slice
+    # is meant to be DTR's QuestionnaireResponse Bundle. The v2.2 suites validate it against DTR 2.2.0.
+    ADDITIONAL_INFORMATION_CATEGORY_SYSTEM = 'http://hl7.org/fhir/us/davinci-pas/CodeSystem/PASTempCodes'.freeze
+    ADDITIONAL_INFORMATION_CATEGORY_CODE = 'additionalInformation'.freeze
+    DTR_QR_BUNDLE_PROFILE_V2_2 = 'http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/DTR-QRBundle|2.2.0'.freeze
 
     # US Core versions that PAS v2.2 lets supporting information resources conform to
     US_CORE_VERSION_3_1_1 = '3.1.1'.freeze

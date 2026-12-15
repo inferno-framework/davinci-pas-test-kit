@@ -91,7 +91,7 @@ module DaVinciPASTestKit
         igs(*V221_VALIDATOR_IGS)
 
         exclude_message do |message|
-          DaVinciPASTestKit.v221_suppressed_message?(message.message)
+          V221_SUPPRESSED_MESSAGES.match?(message.message.sub(VALIDATOR_MESSAGE_LOCATION_PREFIX, ''))
         end
 
         validation_context do
@@ -105,12 +105,21 @@ module DaVinciPASTestKit
         igs(*V221_VALIDATOR_IGS)
 
         exclude_message do |message|
-          DaVinciPASTestKit.v221_suppressed_message?(message.message)
+          V221_SUPPRESSED_MESSAGES.match?(message.message.sub(VALIDATOR_MESSAGE_LOCATION_PREFIX, ''))
         end
 
         validation_context do
           snomedCT SNOMED_CT_US_EDITION
           extensions [] # no extensions not in the spec
+        end
+      end
+
+      # Validates DTR QuestionnaireResponse Bundles - see DTR_QR_BUNDLE_VALIDATOR.
+      fhir_resource_validator DTR_QR_BUNDLE_VALIDATOR do
+        igs(*V221_DTR_VALIDATOR_IGS)
+
+        validation_context do
+          snomedCT SNOMED_CT_US_EDITION
         end
       end
 

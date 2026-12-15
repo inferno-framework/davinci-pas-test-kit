@@ -3,7 +3,6 @@
 require_relative '../parameters_helper'
 require_relative 'validation_test'
 require_relative 'pas_constants'
-require_relative 'dtr_information_origin_constraint'
 require_relative 'pas_datatype_constraints'
 require_relative 'referenced_resource_presence_validation'
 require_relative 'validator_configuration'
@@ -11,7 +10,6 @@ require_relative 'validator_configuration'
 module DaVinciPASTestKit
   module PasBundleValidation
     include DaVinciPASTestKit::ValidationTest
-    include DaVinciPASTestKit::DtrInformationOriginConstraint
     include DaVinciPASTestKit::PasDatatypeConstraints
     include DaVinciPASTestKit::ReferencedResourcePresenceValidation
     include ParametersHelper
@@ -111,8 +109,11 @@ module DaVinciPASTestKit
     # @return [Array(Symbol, Array, FHIR::Bundle::Entry)] the name of the validator to use, the
     #   [element path, extension] pairs (see extensions_in) of the request resource the resource echoes,
     #   and the request entry it echoes. The last two are nil if it doesn't echo one (or the validator is
-    #   :default, which allows any extension).
+    #   :default, which allows any extension). DTR QuestionnaireResponse Bundles (see
+    #   add_dtr_questionnaire_response_bundles) always use DTR_QR_BUNDLE_VALIDATOR, which allows custom
+    #   extensions like the :default validator: only a Claim in a request references them.
     def entry_validation_settings(full_url, resource)
+      return [DTR_QR_BUNDLE_VALIDATOR, nil, nil] if dtr_qr_bundle_entry?(full_url)
       return [profile_validator, nil, nil] if profile_validator == :default
 
       request_entry = echoed_request_entry(full_url, resource)
@@ -530,8 +531,6 @@ module DaVinciPASTestKit
           messages_by_profile.each_value { |profile_messages| validation_messages.concat(profile_messages) }
           add_validation_error(generate_non_conformance_message(item))
         end
-        # Not tied to a profile, so it doesn't affect which profile passes and is reported once.
-        validation_messages.concat(information_origin_constraint_messages(resource, version)) unless key == 'bundle'
       end
     end
 
@@ -790,6 +789,7 @@ module DaVinciPASTestKit
       if claim_submit_profile_urls.include?(current_entry_profile_url)
         handle_claim_profile(reference_elements,
                              current_entry_profile_url)
+        add_dtr_questionnaire_response_bundles(current_entry, bundle_map, version)
       end
 
       reference_elements.each do |reference_element|
@@ -862,6 +862,8 @@ module DaVinciPASTestKit
     # @param reference_element [Hash] The reference element related to the instance.
     # @param version [String] The IG version.
     def process_instance_profiles(instance, bundle_entry, reference_element, version)
+      return if dtr_qr_bundle_entry?(instance.fullUrl)
+
       add_resource_target_profile_to_map(instance.fullUrl, instance.resource)
       # Add the declared profile conformance
       add_declared_profiles(instance, bundle_entry, version)
@@ -880,6 +882,39 @@ module DaVinciPASTestKit
         # Therefore, this algorithm may not provide complete validation for all scenarios, and additional checks may be
         # necessary depending on the use case.
       end
+    end
+
+    # Targets the Bundles that a v2.2 Claim references from its AdditionalInformation supportingInfo slice
+    # at DTR's QuestionnaireResponse Bundle profile, version 2.2.0, as the PAS Claim profile's note says the
+    # slice's Bundle option is meant to be. They're validated only against it, with DTR_QR_BUNDLE_VALIDATOR
+    # (see entry_validation_settings), so the base Bundle definition and their declared profiles are skipped.
+    # @param claim_entry [FHIR::Bundle::Entry] The Claim's entry.
+    # @param bundle_map [Hash] A map of the bundle contents.
+    # @param version [String] The IG version.
+    def add_dtr_questionnaire_response_bundles(claim_entry, bundle_map, version)
+      return unless PASConstants.pas_v2_2?(version)
+
+      Array(claim_entry.resource.supportingInfo).each do |supporting_info|
+        next unless additional_information_category?(supporting_info.category)
+
+        reference = supporting_info.valueReference&.reference
+        next if reference.blank?
+
+        instance = find_referenced_instance_in_bundle(reference, claim_entry.fullUrl, bundle_map)
+        next unless instance&.resource&.resourceType == 'Bundle'
+
+        add_resource_target_profile_to_map(instance.fullUrl, instance.resource, PASConstants::DTR_QR_BUNDLE_PROFILE_V2_2)
+        bundle_resources_target_profile_map[instance.fullUrl][:dtr_qr_bundle] = true
+      end
+    end
+
+    def additional_information_category?(category)
+      codeable_concept_has_code?([category].compact, PASConstants::ADDITIONAL_INFORMATION_CATEGORY_CODE,
+                                 system: PASConstants::ADDITIONAL_INFORMATION_CATEGORY_SYSTEM)
+    end
+
+    def dtr_qr_bundle_entry?(full_url)
+      bundle_resources_target_profile_map.dig(full_url, :dtr_qr_bundle) == true
     end
 
     # Adds declared profiles from an instance (meta.profile) to the resource target profile map.

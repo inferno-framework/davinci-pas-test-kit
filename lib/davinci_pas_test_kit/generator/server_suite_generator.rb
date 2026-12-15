@@ -56,8 +56,14 @@ module DaVinciPASTestKit
 
       # v2.2+ suites use the targeted suppression list; v2.0.1 keeps the legacy list plus the
       # targeted entries.
-      def suppressed_message_method
-        PASConstants.pas_v2_2?(ig_metadata.ig_version) ? 'v221_suppressed_message?' : 'v201_suppressed_message?'
+      def suppressed_messages_constant
+        PASConstants.pas_v2_2?(ig_metadata.ig_version) ? 'V221_SUPPRESSED_MESSAGES' : 'V201_SUPPRESSED_MESSAGES'
+      end
+
+      # Whether the suite validates DTR QuestionnaireResponse Bundles with DTR_QR_BUNDLE_VALIDATOR, as
+      # PasBundleValidation does for v2.2 versions.
+      def dtr_validator?
+        PASConstants.pas_v2_2?(ig_metadata.ig_version)
       end
 
       def ig_link
