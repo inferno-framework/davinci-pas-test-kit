@@ -1005,7 +1005,7 @@ module DaVinciPASTestKit
     # @return true if valid url or urn_uuid, otherwise false
     def valid_url_or_urn_uuid?(string)
       url_regex = /\A#{URI::DEFAULT_PARSER.make_regexp(%w[http https])}\z/
-      urn_uuid_regex = /\Aurn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i
+      urn_uuid_regex = /\Aurn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i
 
       string&.match?(url_regex) || string&.match?(urn_uuid_regex)
     end

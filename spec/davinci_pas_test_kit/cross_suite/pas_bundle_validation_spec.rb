@@ -159,6 +159,12 @@ RSpec.describe DaVinciPASTestKit::PasBundleValidation, :runnable do
       expect(validation_message_text).to include('Bundle.entry.fullUrl values SHALL be a valid url')
     end
 
+    it 'accepts a version 7 UUID URN for an entry fullUrl' do
+      bundle.entry.last.fullUrl = 'urn:uuid:01890a5d-acd3-7d32-8a6e-2c8a07b55987'
+
+      expect(validation_message_text).not_to include('Bundle.entry.fullUrl values SHALL be a valid url')
+    end
+
     it 'does not apply the $inquire structure checks' do
       claim.patient = nil
 
