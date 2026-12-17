@@ -1878,7 +1878,10 @@ RSpec.describe DaVinciPASTestKit::PasBundleValidation, :runnable do
 
     def request_bundle(supporting_resource: supporting_bundle, supporting_resource_url: supporting_bundle_url,
                        category_system: DaVinciPASTestKit::PASConstants::ADDITIONAL_INFORMATION_CATEGORY_SYSTEM,
-                       category_code: DaVinciPASTestKit::PASConstants::ADDITIONAL_INFORMATION_CATEGORY_CODE)
+                       category_code: DaVinciPASTestKit::PASConstants::ADDITIONAL_INFORMATION_CATEGORY_CODE,
+                       category_codings: nil, reference: nil)
+      codings = category_codings || [{ system: category_system, code: category_code }.compact]
+      reference ||= supporting_resource_url.delete_prefix('http://example.org/fhir/')
       FHIR.from_contents({
         resourceType: 'Bundle', type: 'collection',
         entry: [
@@ -1886,8 +1889,8 @@ RSpec.describe DaVinciPASTestKit::PasBundleValidation, :runnable do
             resourceType: 'Claim', id: 'claim', status: 'active', use: 'preauthorization',
             supportingInfo: [{
               sequence: 1,
-              category: { coding: [{ system: category_system, code: category_code }] },
-              valueReference: { reference: supporting_resource_url.delete_prefix('http://example.org/fhir/') }
+              category: { coding: codings },
+              valueReference: { reference: }
             }]
           } },
           { fullUrl: supporting_resource_url, resource: supporting_resource }
@@ -2030,6 +2033,77 @@ RSpec.describe DaVinciPASTestKit::PasBundleValidation, :runnable do
 
       expect { validate(bundle) }.to_not raise_error
       expect(test_instance).to_not have_received(:resource_is_valid?).with(hash_including(validator: :dtr_qr_bundle))
+    end
+
+    it 'does not target a Bundle whose AdditionalInformation category code has no system' do
+      validate(request_bundle(category_system: nil))
+
+      expect(Array(target_profiles)).to_not include(dtr_qr_bundle_profile)
+      expect(test_instance).to_not have_received(:resource_is_valid?).with(hash_including(validator: :dtr_qr_bundle))
+    end
+
+    it 'targets a Bundle when one of several category codings is AdditionalInformation' do
+      codings = [{ system: 'http://example.org/other-categories', code: 'other' },
+                 { system: DaVinciPASTestKit::PASConstants::ADDITIONAL_INFORMATION_CATEGORY_SYSTEM,
+                   code: DaVinciPASTestKit::PASConstants::ADDITIONAL_INFORMATION_CATEGORY_CODE }]
+      validate(request_bundle(category_codings: codings))
+
+      expect(target_profiles).to eq([dtr_qr_bundle_profile])
+    end
+
+    it 'targets a Bundle that the Claim references by its absolute fullUrl' do
+      validate(request_bundle(reference: supporting_bundle_url))
+
+      expect(target_profiles).to eq([dtr_qr_bundle_profile])
+    end
+
+    it 'targets a Bundle that the Claim references by a urn:uuid fullUrl' do
+      urn = 'urn:uuid:5f1c7d0e-3b7a-4c2e-9a51-0d6f2b8e4a10'
+      validate(request_bundle(supporting_resource_url: urn, reference: urn))
+
+      expect(target_profiles(urn)).to eq([dtr_qr_bundle_profile])
+    end
+
+    context 'with validator issues' do
+      let(:issue_class) { Inferno::DSL::FHIRResourceValidation::ValidatorIssue }
+
+      def issue(level, location, message, target)
+        issue_class.new(raw_issue: { 'level' => level, 'location' => location, 'message' => message }, target:)
+      end
+
+      it "drops the PAS validator's issues inside the DTR Bundle from the request Bundle's own validation" do
+        docreason_v210 = "None of the codings provided are in the value set 'CRD Coverage Information Documentation " \
+                         "Reason Value Set' (http://hl7.org/fhir/us/davinci-crd/ValueSet/DocReason|2.1.0)"
+        allow(test_instance).to receive(:resource_is_valid?) do |resource:, validator_response_details: nil,
+                                                                 profile_url: nil, **|
+          if profile_url.to_s.start_with?(request_bundle_profile)
+            validator_response_details << issue('ERROR', 'Bundle.entry[1].resource.entry[0].resource.extension[0]',
+                                                docreason_v210, resource)
+          end
+          true
+        end
+
+        validate(request_bundle)
+
+        expect(test_instance.validation_messages.map { |message| message[:message] }.join("\n"))
+          .to_not include('DocReason|2.1.0')
+      end
+
+      it "keeps the DTR validator's warnings and adds no non-conformance line when the Bundle passes" do
+        allow(test_instance).to receive(:resource_is_valid?) do |resource:, validator: nil,
+                                                                 validator_response_details: nil, **|
+          if validator == :dtr_qr_bundle
+            validator_response_details << issue('WARNING', 'Bundle', 'DTR warning', resource)
+          end
+          true
+        end
+
+        validate(request_bundle)
+
+        messages = test_instance.validation_messages
+        expect(messages).to include(a_hash_including(type: 'warning', message: a_string_including('DTR warning')))
+        expect(messages.map { |message| message[:message] }).to_not include(a_string_including('not conformant'))
+      end
     end
 
     it 'does not target the Bundle at DTR-QRBundle in v2.0.1, which has no DTR validator' do

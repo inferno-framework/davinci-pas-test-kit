@@ -40,15 +40,14 @@ See [Validation](#validation) for details.
 
 The client suites validate resources against the corresponding version of the PAS implementation
 guide and its dependencies. Profiles referenced in `meta.profile` and extensions used that come from
-other FHIR IGs are not recognized.
+other FHIR IGs are not recognized, except as described below.
 
-In the v2.2.1 suite, a Bundle that a Claim references from the `AdditionalInformation` slice of
-`Claim.supportingInfo` is validated against the [DTR QuestionnaireResponse Bundle](https://hl7.org/fhir/us/davinci-dtr/2.2.0/StructureDefinition-DTR-QRBundle.html)
-profile from DTR 2.2.0, as the note on the [PAS Claim profile](https://hl7.org/fhir/us/davinci-pas/2.2.1/StructureDefinition-profile-claim.html)
-describes. PAS 2.2.1 doesn't depend on DTR, since DTR depends on PAS, and the only DTR version it
-loads is 2.1.0, through CDex 2.1.0. So these Bundles are validated with a separate validator
-configuration that loads DTR 2.2.0 and validates them against its DTR QuestionnaireResponse Bundle
-profile.
+In the v2.2.1 suite, a Bundle that the Claim in a `$submit` request references from the
+`AdditionalInformation` slice of `Claim.supportingInfo` is validated only against the
+[DTR QuestionnaireResponse Bundle](https://hl7.org/fhir/us/davinci-dtr/2.2.0/StructureDefinition-DTR-QRBundle.html)
+profile from DTR 2.2.0, as the note on the
+[PAS Claim profile](https://hl7.org/fhir/us/davinci-pas/2.2.1/StructureDefinition-profile-claim.html)
+describes, using a separate validator configuration that loads DTR 2.2.0.
 
 Two configurations of the validator are used for PAS resources that differ only in their approach to
 custom extensions:
@@ -74,6 +73,10 @@ update references when it echoes resources in the responses it generates.
 
 #### Validation Limitations
 
+- In the v2.2.1 suite, a QuestionnaireResponse that the Claim references directly from the
+  `AdditionalInformation` slice, rather than inside a DTR QuestionnaireResponse Bundle, is validated
+  against PAS 2.2.1 and its dependencies, which include only DTR 2.1.0. A DTR 2.2.0
+  QuestionnaireResponse sent this way may fail with DTR 2.1.0 errors.
 - Notifications sent by Inferno are only checked for custom extensions in the v2.2.1 suite, and only
   within the SubscriptionStatus and the focus PAS Response Bundle.
 - Extensions on primitive elements (e.g., `_birthDate` in JSON) are removed from all responses

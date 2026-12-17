@@ -789,6 +789,7 @@ module DaVinciPASTestKit
       if claim_submit_profile_urls.include?(current_entry_profile_url)
         handle_claim_profile(reference_elements,
                              current_entry_profile_url)
+        # Before the reference elements below, so process_instance_profiles skips the DTR Bundles it marks.
         add_dtr_questionnaire_response_bundles(current_entry, bundle_map, version)
       end
 
