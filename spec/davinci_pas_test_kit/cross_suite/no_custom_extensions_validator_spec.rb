@@ -1,8 +1,9 @@
 # Verifies the suite-level :no_custom_extensions validators that the client suites use for
-# responses Inferno sends (which may be tester-provided), as opposed to the :default validators
-# used for client requests, which may contain custom extensions.
-RSpec.describe 'Client suite :no_custom_extensions validator', :runnable do # rubocop:disable RSpec/DescribeClass
-  let(:suite_id) { 'davinci_pas_client_suite_v221' }
+# responses Inferno sends (which may be tester-provided), and the server suites use for the
+# tester-provided Subscription, as opposed to the :default validators used for content from the
+# system under test, which may contain custom extensions.
+RSpec.describe 'Suite :no_custom_extensions validator', :runnable do # rubocop:disable RSpec/DescribeClass
+  let(:suite_id) { 'davinci_pas_server_suite_v201' }
   let(:runnable) { instance_double(Inferno::Test, add_message: nil, test_session_id: test_session.id) }
   let(:custom_extension_url) { 'http://example.org/fhir/StructureDefinition/custom-extension' }
   let(:claim_response) do
@@ -35,13 +36,32 @@ RSpec.describe 'Client suite :no_custom_extensions validator', :runnable do # ru
     body['validationContext'] || body['cliContext']
   end
 
+  def runnables(runnable)
+    [runnable, *runnable.children.flat_map { |child| runnables(child) }]
+  end
+
+  # The Subscriptions Test Kit's Subscription conformance test validates the tester-provided Subscription with
+  # its own suite's :no_custom_extensions validator, so the PAS suite that uses it must define one.
+  it 'is found by the Subscription conformance test in the v2.0.1 server suite' do
+    suite = DaVinciPASTestKit::DaVinciPASV201::ServerSuite
+    conformance_test = runnables(suite).find do |runnable|
+      runnable.id.to_s.end_with?('subscriptions_r4_server_subscription_conformance')
+    end
+
+    expect(conformance_test).to_not be_nil
+    expect(conformance_test.find_validator(:no_custom_extensions)).to eq(suite.find_validator(:no_custom_extensions))
+  end
+
   {
-    'v2.0.1' => DaVinciPASTestKit::DaVinciPASV201::ClientSuite,
-    'v2.2.1' => DaVinciPASTestKit::DaVinciPASV221::ClientSuite
-  }.each do |version, client_suite|
-    describe "in the #{version} client suite" do
-      let(:no_custom_extensions_validator) { client_suite.find_validator(:no_custom_extensions) }
-      let(:default_validator) { client_suite.find_validator(:default) }
+    'v2.0.1 client' => DaVinciPASTestKit::DaVinciPASV201::ClientSuite,
+    'v2.2.1 client' => DaVinciPASTestKit::DaVinciPASV221::ClientSuite,
+    'v2.0.1 server' => DaVinciPASTestKit::DaVinciPASV201::ServerSuite,
+    'v2.2.1 server' => DaVinciPASTestKit::DaVinciPASV221::ServerSuite
+  }.each do |name, suite|
+    describe "in the #{name} suite" do
+      let(:suite_id) { suite.id }
+      let(:no_custom_extensions_validator) { suite.find_validator(:no_custom_extensions) }
+      let(:default_validator) { suite.find_validator(:default) }
 
       # Inferno's default context sends extensions ['any'], so this confirms the empty list
       # overrides it rather than being dropped.
@@ -60,7 +80,7 @@ RSpec.describe 'Client suite :no_custom_extensions validator', :runnable do # ru
         expect(no_custom_extensions_validator.igs).to eq(default_validator.igs)
       end
 
-      it 'allows any extensions in the default validator used for client requests' do
+      it 'allows any extensions in the default validator used for content from the system under test' do
         stub_request(:post, validation_url)
           .to_return(status: 200, body: { outcomes: [{ issues: [] }] }.to_json)
 
