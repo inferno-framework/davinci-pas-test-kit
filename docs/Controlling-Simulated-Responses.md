@@ -196,7 +196,7 @@ that they may not have known ahead of time.
 #### Expression Tokens
 
 Expression tokens for dynamic content are indicated by a FHIRPath expression surrounded by double curly braces
-(`{{<FHIRPath expression>}}`) within FHIR elements. The indicated FHIRPath
+(`{{<FHIRPath expression>}}`) within JSON strings. The indicated FHIRPath
 expression will be evaluated against the request and the result used to replace the token.
 
 These can be used to make sure that details in the response reflect those in
@@ -204,10 +204,19 @@ the request. For example, `entry.resource.ofType(Claim).patient.reference` would
 Patient resource the Claim was submitted for, which could be used to make sure that the ClaimResponse in the
 response references the same Patient record.
 
+How the result is used depends on where the token appears:
+- **Whole value**: if the token is the entire JSON string, it will be replaced by the results themselves,
+  such as a string, a data type, or a whole resource or Bundle entry. In an array, the results will be
+  inserted in place of the token. Elsewhere, multiple results will become an array and no results will
+  remove the element.
+- **Within text**: if the token is part of a longer string, the primitive results will be joined with
+  commas and inserted into the text.
+
 Notes:
-- Entries within the returned collection that are not data types (lists or objects) will be ignored.
-- If multiple entries (not including ignored and nil entries) are returned, then the results will
-  be turned into a comma-delimited list for use in replacing the token.
+- Extensions not published by HL7 will be removed from copied data types, as in
+  [mocked responses](#submit-and-inquire-responses). Resources and Bundle entries are copied as they are.
+- Whole value results keep their type, so a number copied into a text element must be converted,
+  e.g., with `.select(toString())`.
 - Inferno supports the raw `today()` function alone as well as with addition
   and subtraction of days, e.g., `{{today()}}`, `{{today() - 7 days}}`, and
   `{{today() + 365 days}}`.
@@ -215,7 +224,66 @@ Notes:
   beyond the [limited set allowed by CDS Hooks](https://cds-hooks.hl7.org/2026Jan/en/#prefetch-tokens-containing-simpler-fhirpath). See 
   the [FHIRPath Evaluation Limitations](#fhirpath-evaluation-limitations) section for details.
 
-Note that at this time, only string data can be added with expression tokens.
+#### Repeated Content
+
+To repeat content for each result of a FHIRPath expression, such as a `ClaimResponse.item` for each
+`Claim.item`, use an object with the expression in `$forEach` and the content in `template`. Within
+the template, `%current` refers to the current result:
+
+```
+"item": [
+  {
+    "$forEach": "entry.resource.ofType(Claim).item",
+    "template": {
+      "itemSequence": "{{%current.sequence}}",
+      ... adjudication ...
+    }
+  }
+]
+```
+
+The copies replace the object in the array. `$forEach` objects can be nested: a nested `$forEach`
+expression can use `%current` for the outer result, but within its template, `%current` refers only to
+the inner result.
+
+#### Mocked Response Template Example
+
+Inferno's mocked `$submit` and `$inquire` responses can also be written as tester-provided responses.
+Templates for each are in the test kit's
+[response templates folder](https://github.com/inferno-framework/davinci-pas-test-kit/tree/main/spec/fixtures/response_templates)
+and can be used as starting points. For example, the v2.0.1 approval `$submit` template:
+
+```
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:5f0c6a8e-1d2b-4c7a-9e3f-8b4d2a6c1e70",
+      "resource": {
+        "resourceType": "ClaimResponse",
+        "identifier": ["{{Bundle.entry.resource.ofType(Claim).identifier}}"],
+        "patient": {
+          "reference": "{{Bundle.entry.where(fullUrl = %resource.entry.resource.ofType(Claim).patient.reference or fullUrl.endsWith('/' + %resource.entry.resource.ofType(Claim).patient.reference)).fullUrl}}"
+        },
+        "preAuthPeriod": { "start": "{{today()}}", "end": "{{today() + 1 month}}" },
+        "item": [
+          {
+            "$forEach": "Bundle.entry.resource.ofType(Claim).item",
+            "template": { "itemSequence": "{{%current.sequence}}", ... }
+          }
+        ],
+        ... other elements ...
+      }
+    },
+    "{{Bundle.entry.where(fullUrl = %resource.entry.resource.ofType(Claim).patient.reference or fullUrl.endsWith('/' + %resource.entry.resource.ofType(Claim).patient.reference))}}",
+    ... insurer and requestor entries ...
+  ]
+}
+```
+
+Unlike the mocks, templates don't include the entries that copied entries reference, and will include an
+entry twice if it is referenced twice.
 
 #### Inferno Modifications of Tester-provided Responses and Notifications
 
@@ -266,7 +334,9 @@ Inferno's use of the HL7 FHIR Validator's FHIRPath engine comes with some restri
   definitions loaded, so functions like `ofType` will work, but types defined in IGs or elsewhere
   cannot be used.
 - The FHIRPath engine may not implement the entire [FHIRPath specification](https://hl7.org/fhirpath/N1/index.html),
-  for example the `resolve()` function is not supported.
+  for example the `resolve()` function is not supported. To find the entry for a reference instead, compare
+  entry `fullUrl` values to it, using `%resource` for the request Bundle, as in the
+  [template example](#mocked-response-template-example).
 
 The Inferno team is open to adding support for additional FHIRPath functions. Please submit a
 [GitHub issue](https://github.com/inferno-framework/davinci-pas-test-kit/issues) with details
