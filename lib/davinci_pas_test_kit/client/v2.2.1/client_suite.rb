@@ -114,6 +114,15 @@ module DaVinciPASTestKit
         end
       end
 
+      # Validates DTR QuestionnaireResponse Bundles - see DTR_QR_BUNDLE_VALIDATOR.
+      fhir_resource_validator DTR_QR_BUNDLE_VALIDATOR do
+        igs(*V221_DTR_VALIDATOR_IGS)
+
+        validation_context do
+          snomedCT SNOMED_CT_US_EDITION
+        end
+      end
+
       suite_option :client_type,
                    title: 'Client Security Type',
                    list_options: [

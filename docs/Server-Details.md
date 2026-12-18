@@ -36,6 +36,12 @@ required features and functionality are present. HL7® FHIR® resources are
 validated with the Java validator using `tx.fhir.org` as the terminology server.
 
 The v2.2.1 suite validates resources against the PAS 2.2.1 and US Core 6.1.0 implementation guides.
+In addition, a Bundle that the Claim in a `$submit` request references from the
+`AdditionalInformation` slice of `Claim.supportingInfo` is validated only against the
+[DTR QuestionnaireResponse Bundle](https://hl7.org/fhir/us/davinci-dtr/2.2.0/StructureDefinition-DTR-QRBundle.html)
+profile from DTR 2.2.0, as the note on the
+[PAS Claim profile](https://hl7.org/fhir/us/davinci-pas/2.2.1/StructureDefinition-profile-claim.html)
+describes, using a separate validator configuration that loads DTR 2.2.0.
 
 These tests do not currently test the full scope of the IG. See the *Testing Limitations* section below 
 for more details about the current scope of the tests and the reasons that some details have been left out.
@@ -189,3 +195,8 @@ Testing has identified issues with the source IG that result in spurious failure
 Tests impacted by these issues have an indication in their documentation. The full
 list of known issues can be found on the [repository's issues page with the 'source ig issue'
 label](https://github.com/inferno-framework/davinci-pas-test-kit/labels/source%20ig%20issue).
+
+In the v2.2.1 suite, a QuestionnaireResponse that a Claim references directly from the
+`AdditionalInformation` slice, rather than inside a DTR QuestionnaireResponse Bundle, is validated
+against PAS 2.2.1 and its dependencies, which include only DTR 2.1.0. A DTR 2.2.0
+QuestionnaireResponse sent this way may fail with DTR 2.1.0 errors.

@@ -94,7 +94,16 @@ module DaVinciPASTestKit
           snomedCT SNOMED_CT_US_EDITION
         end
       end
+<% if dtr_validator? %>
+      # Validates DTR QuestionnaireResponse Bundles - see DTR_QR_BUNDLE_VALIDATOR.
+      fhir_resource_validator DTR_QR_BUNDLE_VALIDATOR do
+        igs(*V221_DTR_VALIDATOR_IGS)
 
+        validation_context do
+          snomedCT SNOMED_CT_US_EDITION
+        end
+      end
+<% end %>
       # Used to verify that tester-provided content Inferno sends doesn't contain extensions not defined in the
       # IGs.
       fhir_resource_validator NO_CUSTOM_EXTENSIONS_VALIDATOR do
