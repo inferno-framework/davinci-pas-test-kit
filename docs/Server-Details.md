@@ -36,6 +36,12 @@ required features and functionality are present. HL7® FHIR® resources are
 validated with the Java validator using `tx.fhir.org` as the terminology server.
 
 The v2.2.1 suite validates resources against the PAS 2.2.1 and US Core 6.1.0 implementation guides.
+In addition, a Bundle that the Claim in a `$submit` request references from the
+`AdditionalInformation` slice of `Claim.supportingInfo` is validated only against the
+[DTR QuestionnaireResponse Bundle](https://hl7.org/fhir/us/davinci-dtr/2.2.0/StructureDefinition-DTR-QRBundle.html)
+profile from DTR 2.2.0, as the note on the
+[PAS Claim profile](https://hl7.org/fhir/us/davinci-pas/2.2.1/StructureDefinition-profile-claim.html)
+describes, using a separate validator configuration that loads DTR 2.2.0.
 
 These tests do not currently test the full scope of the IG. See the *Testing Limitations* section below 
 for more details about the current scope of the tests and the reasons that some details have been left out.
