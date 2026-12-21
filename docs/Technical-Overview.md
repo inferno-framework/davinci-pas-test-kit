@@ -45,7 +45,21 @@ Key subdirectories and files within the `cross_suite/` folder include:
 *   **`tags.rb`**: Tags used when storing and retrieving requests for validation.
 *   **`base_urls.rb`**: Specific paths and addresses used and displayed by the tests.
 *   **`validation_test.rb`**: Core logic for FHIR validation tests.
+*   **`validator_configuration.rb`**: Names and IG packages of the validators the suites define.
 *   **`validator_suppressions.rb`**: Configuration for suppressing known, non-critical validation errors.
+
+### Using PAS Tests in Other Suites
+
+A suite that includes groups or tests from the PAS suites must define the validators those tests use,
+since they're defined on the PAS suites rather than on the groups. Along with the default validator,
+the tests use:
+
+*   **`NO_CUSTOM_EXTENSIONS_VALIDATOR`**: Validates resources Inferno sends to the system under test.
+    Loads the same IGs as the default validator and allows no extensions beyond those the IGs define.
+*   **`DTR_QR_BUNDLE_VALIDATOR`** (v2.2.1 only): Validates DTR QuestionnaireResponse Bundles in a
+    Claim's `AdditionalInformation` slice. Loads `V221_DTR_VALIDATOR_IGS` (DTR 2.2.0).
+
+See the `fhir_resource_validator` definitions in `client/v2.2.1/client_suite.rb` for an example.
 
 ### Client Code Organization
 

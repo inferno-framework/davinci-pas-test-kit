@@ -195,8 +195,3 @@ Testing has identified issues with the source IG that result in spurious failure
 Tests impacted by these issues have an indication in their documentation. The full
 list of known issues can be found on the [repository's issues page with the 'source ig issue'
 label](https://github.com/inferno-framework/davinci-pas-test-kit/labels/source%20ig%20issue).
-
-In the v2.2.1 suite, a QuestionnaireResponse that a Claim references directly from the
-`AdditionalInformation` slice, rather than inside a DTR QuestionnaireResponse Bundle, is validated
-against PAS 2.2.1 and its dependencies, which include only DTR 2.1.0. A DTR 2.2.0
-QuestionnaireResponse sent this way may fail with DTR 2.1.0 errors.

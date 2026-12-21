@@ -73,10 +73,6 @@ update references when it echoes resources in the responses it generates.
 
 #### Validation Limitations
 
-- In the v2.2.1 suite, a QuestionnaireResponse that the Claim references directly from the
-  `AdditionalInformation` slice, rather than inside a DTR QuestionnaireResponse Bundle, is validated
-  against PAS 2.2.1 and its dependencies, which include only DTR 2.1.0. A DTR 2.2.0
-  QuestionnaireResponse sent this way may fail with DTR 2.1.0 errors.
 - Notifications sent by Inferno are only checked for custom extensions in the v2.2.1 suite, and only
   within the SubscriptionStatus and the focus PAS Response Bundle.
 - Extensions on primitive elements (e.g., `_birthDate` in JSON) are removed from all responses
