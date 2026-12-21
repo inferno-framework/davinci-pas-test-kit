@@ -1,3 +1,5 @@
+require 'timeout'
+
 RSpec.describe DaVinciPASTestKit::ReferencedResourcePresenceValidation do
   let(:test_instance) do
     Class.new { include DaVinciPASTestKit::ReferencedResourcePresenceValidation }.new
@@ -150,6 +152,36 @@ RSpec.describe DaVinciPASTestKit::ReferencedResourcePresenceValidation do
       errors = test_instance.check_presence_of_referenced_resources(claim, base_url, [claim_entry])
 
       expect(errors.join).to include('Patient/has space resource SHALL appear exactly once in the Bundle, but found 0')
+    end
+
+    context 'when two referenced resources reference each other' do
+      def cycle_entries(encounter_extra = {})
+        encounter = FHIR::Encounter.new(
+          id: 'enc-1', reasonReference: [{ reference: "#{base_url}/Condition/cond-1" }], **encounter_extra
+        )
+        condition = FHIR::Condition.new(id: 'cond-1', encounter: { reference: "#{base_url}/Encounter/enc-1" })
+        claim = FHIR::Claim.new(
+          id: 'claim-1', supportingInfo: [{ valueReference: { reference: "#{base_url}/Encounter/enc-1" } }]
+        )
+        [claim, [entry("#{base_url}/Claim/claim-1", claim), entry("#{base_url}/Encounter/enc-1", encounter),
+                 entry("#{base_url}/Condition/cond-1", condition)]]
+      end
+
+      it 'finishes, with no errors' do
+        claim, entries = cycle_entries
+
+        errors = Timeout.timeout(5) { test_instance.check_presence_of_referenced_resources(claim, base_url, entries) }
+
+        expect(errors).to be_empty
+      end
+
+      it 'still reports a missing resource referenced from inside the cycle' do
+        claim, entries = cycle_entries(serviceProvider: { reference: "#{base_url}/Organization/missing" })
+
+        errors = Timeout.timeout(5) { test_instance.check_presence_of_referenced_resources(claim, base_url, entries) }
+
+        expect(errors.join).to include("#{base_url}/Organization/missing resource SHALL appear exactly once")
+      end
     end
 
     it 'returns an error when a referenced resource is missing from the bundle' do

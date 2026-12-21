@@ -25,7 +25,7 @@ module DaVinciPASTestKit
       # is still detected as an error instead of being silently collapsed to the last match.
       entries_by_full_url = resources_to_match.group_by(&:fullUrl)
       traverse_referenced_resources(target_resource, base_url, entries_by_full_url,
-                                    skip_claim_related:, errors: [])
+                                    skip_claim_related:, errors: [], visited: Set.new)
     end
 
     # ClaimResponse.request is a back-reference to the submitted Claim. The PAS IG response bundle
@@ -101,7 +101,11 @@ module DaVinciPASTestKit
     # recursive calls and is private so callers can't pass in (and so corrupt) their own accumulator.
     # entries_by_full_url is a fullUrl => Array<Bundle::Entry> index built once by the public method,
     # so each reference encountered is an O(1) lookup instead of a linear scan of every entry.
-    def traverse_referenced_resources(target_resource, base_url, entries_by_full_url, skip_claim_related:, errors:)
+    # visited holds the fullUrls already followed, so each entry is traversed once: resources may reference
+    # each other (e.g., an Encounter's reasonReference naming a Condition whose encounter names the Encounter
+    # back), and following such a cycle would never end.
+    def traverse_referenced_resources(target_resource, base_url, entries_by_full_url, skip_claim_related:, errors:,
+                                      visited:)
       return errors if target_resource.blank?
 
       if target_resource.is_a?(FHIR::Reference) && target_resource.reference.present?
@@ -113,11 +117,11 @@ module DaVinciPASTestKit
           errors << resource_shall_appear_once_message(absolute_ref, matching_resources.length)
         end
 
-        if matching_resources.length.positive?
+        if matching_resources.length.positive? && visited.add?(absolute_ref)
           # A resource reached by following a reference is an included resource, not the primary Claim
           # being validated; if it is itself a Claim Update, its referenced grandparent Claim is omitted.
           traverse_referenced_resources(matching_resources.first.resource, base_url, entries_by_full_url,
-                                        skip_claim_related: true, errors:)
+                                        skip_claim_related: true, errors:, visited:)
         end
       else
         target_resource.source_hash.each_key do |attr|
@@ -126,10 +130,11 @@ module DaVinciPASTestKit
 
           value = target_resource.send(attr.to_sym)
           if value.is_a?(FHIR::Model)
-            traverse_referenced_resources(value, base_url, entries_by_full_url, skip_claim_related:, errors:)
+            traverse_referenced_resources(value, base_url, entries_by_full_url, skip_claim_related:, errors:, visited:)
           elsif value.is_a?(Array) && value.all?(FHIR::Model)
             value.each do |elmt|
-              traverse_referenced_resources(elmt, base_url, entries_by_full_url, skip_claim_related:, errors:)
+              traverse_referenced_resources(elmt, base_url, entries_by_full_url, skip_claim_related:, errors:,
+                                                                                 visited:)
             end
           end
         end
