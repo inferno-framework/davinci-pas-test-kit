@@ -109,11 +109,10 @@ RSpec.describe 'Mocked responses as response templates' do # rubocop:disable RSp
       it "reproduces the #{template_name} mock for #{request_name}" do
         template = JSON.parse(File.read(File.join(MockResponseTemplates::TEMPLATES_DIR, "#{template_name}.json")))
         request = FHIR.from_contents(File.read(File.join(MockResponseTemplates::FIXTURES_DIR, "#{request_name}.json")))
-        claim_full_url = request.entry.find { |entry| entry.resource.resourceType == 'Claim' }.fullUrl
         use_fhirpath_results(request_name)
 
         instantiated = FHIR.from_contents(generator.instantiate_template(template, request).to_json).to_json
-        templated = generator.update_tester_provided_response(instantiated, claim_full_url, operation, ig_version)
+        templated = generator.update_tester_provided_response(instantiated, request, operation, ig_version)
         mocked = generator.mock_response_bundle(request, operation, decision, template['entry'][0]['resource']['id'],
                                                 ig_version)
 

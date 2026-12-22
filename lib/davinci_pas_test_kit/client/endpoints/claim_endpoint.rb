@@ -147,7 +147,7 @@ module DaVinciPASTestKit
       user_inputted_response = resolve_user_response(req_bundle)
       if user_inputted_response.present?
         generated_claim_response_uuid = nil
-        response_bundle_json = update_tester_provided_response(user_inputted_response, claim_full_url, operation,
+        response_bundle_json = update_tester_provided_response(user_inputted_response, req_bundle, operation,
                                                                ig_version)
       else
         decision = # always use the workflow, except for pended when the inquire will get approved
@@ -391,10 +391,8 @@ module DaVinciPASTestKit
         return
       end
 
-      claim_entry = req_bundle.entry&.find { |e| e&.resource&.resourceType == 'Claim' }
       response.status = 200
-      response.body = update_tester_provided_response(instantiated_response, claim_entry&.fullUrl, operation,
-                                                      ig_version)
+      response.body = update_tester_provided_response(instantiated_response, req_bundle, operation, ig_version)
     end
 
     def make_rejected_operation_response

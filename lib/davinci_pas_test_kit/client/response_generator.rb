@@ -41,7 +41,9 @@ module DaVinciPASTestKit
     # - reference to the submitted Claim (may not have control of created id). NOTE: this is likely
     #   incomplete - when the Claim is included, there are other things that
     #   need to be in the Bundle that may also not be controlled
-    def update_tester_provided_response(user_inputted_response, claim_full_url, operation, ig_version = 'v2.0.1')
+    # - request entries that the response references (can't be copied in before the request is known)
+    def update_tester_provided_response(user_inputted_response, request_bundle, operation, ig_version = 'v2.0.1')
+      claim_full_url = request_bundle&.entry&.find { |e| e&.resource&.resourceType == 'Claim' }&.fullUrl
       response_resource = FHIR.from_contents(user_inputted_response)
       return user_inputted_response unless response_resource.present?
 
@@ -64,6 +66,7 @@ module DaVinciPASTestKit
 
       now = Time.now.utc
       bundles_to_update.each do |response_bundle|
+        add_referenced_request_entries(response_bundle, request_bundle)
         update_response_bundle(response_bundle, claim_full_url, now, ig_version)
       end
 
@@ -472,8 +475,50 @@ module DaVinciPASTestKit
     end
 
     def referenced_entities(resource, entries, root_url, matches = [])
-      attributes = resource&.source_hash&.keys
-      attributes&.each do |attr|
+      each_reference(resource) do |reference|
+        match = find_matching_entry(reference.reference, entries, root_url)
+        next unless match.present? && matches.none? { |m| m.fullUrl == match.fullUrl }
+
+        reference.reference = match.fullUrl
+        matches << match
+        referenced_entities(match.resource, entries, root_url, matches)
+      end
+
+      matches
+    end
+
+    # Adds the request entries that the response references, directly or through other entries, as the mock does,
+    # skipping entries already in the response
+    def add_referenced_request_entries(response_bundle, request_bundle)
+      claim_full_url = request_bundle&.entry&.find { |e| e&.resource&.resourceType == 'Claim' }&.fullUrl
+      return if claim_full_url.blank?
+
+      # A copy, since references in the added entries are updated
+      request_entries = FHIR::Bundle.new(request_bundle.to_hash).entry
+      root_url = extract_fhir_base_url(claim_full_url)
+      full_urls = response_bundle.entry.compact.filter_map(&:fullUrl)
+      response_bundle.entry.compact.filter_map(&:resource).each do |resource|
+        add_request_entries_referenced_by(resource, response_bundle, request_entries, root_url, full_urls)
+      end
+    end
+
+    def add_request_entries_referenced_by(resource, response_bundle, request_entries, root_url, full_urls)
+      each_reference(resource) do |reference|
+        match = find_matching_entry(reference.reference, request_entries, root_url)
+        next if match.blank?
+
+        reference.reference = match.fullUrl
+        next if full_urls.include?(match.fullUrl)
+
+        full_urls << match.fullUrl
+        response_bundle.entry << match
+        add_request_entries_referenced_by(match.resource, response_bundle, request_entries, root_url, full_urls)
+      end
+    end
+
+    # Yields each populated Reference in the resource, except ClaimResponse.request (a back-reference to the Claim)
+    def each_reference(resource, &)
+      resource&.source_hash&.each_key do |attr|
         if attr.to_s == 'request' && resource.respond_to?(:resourceType) && resource.resourceType == 'ClaimResponse'
           next
         end
@@ -482,18 +527,11 @@ module DaVinciPASTestKit
 
         value = resource.send(attr.to_sym)
         if value.is_a?(FHIR::Reference) && value.reference.present?
-          match = find_matching_entry(value.reference, entries, root_url)
-          if match.present? && matches.none? { |m| m.fullUrl == match.fullUrl }
-            value.reference = match.fullUrl
-            matches << match
-            referenced_entities(match.resource, entries, root_url, matches)
-          end
+          yield value
         elsif value.is_a?(Array) && value.all?(FHIR::Model)
-          value.each { |val| referenced_entities(val, entries, root_url, matches) }
+          value.each { |val| each_reference(val, &) }
         end
       end
-
-      matches
     end
 
     def find_matching_entry(ref, entries, root_url = '')

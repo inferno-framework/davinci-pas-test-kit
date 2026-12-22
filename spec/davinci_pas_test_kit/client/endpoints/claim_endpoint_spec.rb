@@ -309,7 +309,9 @@ RSpec.describe DaVinciPASTestKit::AbstractGatherMustSupportTest, :request do
       post_json(submit_url, submit_request_json)
 
       returned = FHIR.from_contents(last_response.body)
-      expect(returned.entry.map { |e| e.resource.resourceType }).to eq(%w[ClaimResponse Patient])
+      # The ClaimResponse's other references are copied too, without copying the Patient again
+      expect(returned.entry.map { |e| e.resource.resourceType })
+        .to eq(%w[ClaimResponse Patient Organization Organization Practitioner])
       expect(returned.entry[1].fullUrl).to eq(patient_entry['fullUrl'])
       expect(returned_claim_response.identifier.map(&:value)).to eq(claim['identifier'].map { |i| i['value'] })
       expect(result_warnings(result)).to be_empty
