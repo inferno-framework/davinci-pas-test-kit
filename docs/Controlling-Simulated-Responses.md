@@ -224,27 +224,39 @@ Notes:
   beyond the [limited set allowed by CDS Hooks](https://cds-hooks.hl7.org/2026Jan/en/#prefetch-tokens-containing-simpler-fhirpath). See 
   the [FHIRPath Evaluation Limitations](#fhirpath-evaluation-limitations) section for details.
 
-#### Repeated Content
+#### Item Selection
 
-To repeat content for each result of a FHIRPath expression, such as a `ClaimResponse.item` for each
-`Claim.item`, use an object with the expression in `$forEach` and the content in `template`. Within
-the template, `%current` refers to the current result:
+To include a `ClaimResponse.item` or `ClaimResponse.addItem` only for the `Claim.item` entries that
+meet some criteria, add an `inclusion-criteria` extension to it with a FHIRPath expression in
+`valueExpression.expression`. Inferno will add a copy of the item for each `Claim.item` in the request
+that meets the criteria, in the order of the `Claim.item` entries, and remove the extension. Within the
+criteria and the item's tokens, `%item` refers to that `Claim.item`. Criteria are evaluated against the
+request Bundle and met when they return a single `true` or non-boolean value, so `true` adds a copy for
+every `Claim.item`. Items without the extension are included once, as written.
+
+For example, the following item is included for each `Claim.item` requesting service `E0424` for patient
+`123`:
 
 ```
 "item": [
   {
-    "$forEach": "entry.resource.ofType(Claim).item",
-    "template": {
-      "itemSequence": "{{%current.sequence}}",
-      ... adjudication ...
-    }
+    "extension": [
+      {
+        "url": "https://inferno.healthit.gov/test-kits/davinci-pas/StructureDefinition/extension-inclusion-criteria",
+        "valueExpression": {
+          "language": "text/fhirpath",
+          "expression": "'E0424' in %item.productOrService.coding.code and '123' in Bundle.entry.resource.ofType(Patient).identifier.value"
+        }
+      }
+    ],
+    "itemSequence": "{{%item.sequence}}",
+    ... adjudication ...
   }
 ]
 ```
 
-The copies replace the object in the array. `$forEach` objects can be nested: a nested `$forEach`
-expression can use `%current` for the outer result, but within its template, `%current` refers only to
-the inner result.
+The extension is only supported on `ClaimResponse.item` and `ClaimResponse.addItem` entries, including those
+in tester-provided notifications.
 
 #### Mocked Response Template Example
 
@@ -263,33 +275,38 @@ and can be used as starting points. For example, the v2.0.1 approval `$submit` t
       "resource": {
         "resourceType": "ClaimResponse",
         "identifier": ["{{Bundle.entry.resource.ofType(Claim).identifier}}"],
-        "patient": {
-          "reference": "{{Bundle.entry.where(fullUrl = %resource.entry.resource.ofType(Claim).patient.reference or fullUrl.endsWith('/' + %resource.entry.resource.ofType(Claim).patient.reference)).fullUrl}}"
-        },
+        "patient": "{{Bundle.entry.resource.ofType(Claim).patient}}",
         "preAuthPeriod": { "start": "{{today()}}", "end": "{{today() + 1 month}}" },
         "item": [
           {
-            "$forEach": "Bundle.entry.resource.ofType(Claim).item",
-            "template": { "itemSequence": "{{%current.sequence}}", ... }
+            "extension": [
+              {
+                "url": "https://inferno.healthit.gov/test-kits/davinci-pas/StructureDefinition/extension-inclusion-criteria",
+                "valueExpression": { "language": "text/fhirpath", "expression": "true" }
+              },
+              ... other extensions ...
+            ],
+            "itemSequence": "{{%item.sequence}}",
+            ... adjudication ...
           }
         ],
         ... other elements ...
       }
-    },
-    "{{Bundle.entry.where(fullUrl = %resource.entry.resource.ofType(Claim).patient.reference or fullUrl.endsWith('/' + %resource.entry.resource.ofType(Claim).patient.reference))}}",
-    ... insurer and requestor entries ...
+    }
   ]
 }
 ```
 
-Unlike the mocks, templates don't include the entries that copied entries reference, and will include an
-entry twice if it is referenced twice.
+The Patient and other referenced entries are added by Inferno, as described below.
 
 #### Inferno Modifications of Tester-provided Responses and Notifications
 
 Following token instantiation, responses provided by testers will be modified by Inferno
 to populate and update details that testers won't know ahead of time. These modifications
-fall into two categories:
+fall into three categories:
+- **Referenced Entries**: request entries that a `$submit` or `$inquire` response references, directly or
+  through other entries, will be added to the response unless already present, and references to them will
+  be updated to their fullUrls. `ClaimResponse.request` is not followed.
 - **Timestamps**: creation timestamps, such as those on Bundles, ClaimResponses, and event notifications,
   will be updated or populated by Inferno so that they are in sync with the time the message is sent.
 - **Resource Ids**: some resource ids will not be known ahead of time and will be added or updated
@@ -334,9 +351,7 @@ Inferno's use of the HL7 FHIR Validator's FHIRPath engine comes with some restri
   definitions loaded, so functions like `ofType` will work, but types defined in IGs or elsewhere
   cannot be used.
 - The FHIRPath engine may not implement the entire [FHIRPath specification](https://hl7.org/fhirpath/N1/index.html),
-  for example the `resolve()` function is not supported. To find the entry for a reference instead, compare
-  entry `fullUrl` values to it, using `%resource` for the request Bundle, as in the
-  [template example](#mocked-response-template-example).
+  for example the `resolve()` function is not supported.
 
 The Inferno team is open to adding support for additional FHIRPath functions. Please submit a
 [GitHub issue](https://github.com/inferno-framework/davinci-pas-test-kit/issues) with details
