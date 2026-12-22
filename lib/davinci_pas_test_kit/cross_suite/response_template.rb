@@ -89,7 +89,8 @@ module DaVinciPASTestKit
       return expand(item) if criteria.nil?
 
       template = without_inclusion_criteria(item)
-      Array.new(claim_item_count) { |index| "(#{CLAIM_ITEM_PATH})[#{index}]" }.filter_map do |claim_item|
+      # Not parenthesized, since the FHIRPath service ignores an operator after `(...)[index].element`
+      Array.new(claim_item_count) { |index| "#{CLAIM_ITEM_PATH}[#{index}]" }.filter_map do |claim_item|
         next unless truthy?(evaluate(criteria.gsub(ITEM_VARIABLE_PATTERN) { claim_item }))
 
         instantiate_object(with_item(template, claim_item))

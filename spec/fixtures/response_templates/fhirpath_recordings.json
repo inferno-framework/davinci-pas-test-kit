@@ -2,7 +2,7 @@
   "recorded_on": "2026-12-22",
   "requests": {
     "conformant_pas_bundle_v110": {
-      "(%resource.entry.resource.ofType(Claim).item)[0].productOrService": [
+      "%resource.entry.resource.ofType(Claim).item[0].productOrService": [
         {
           "type": "CodeableConcept",
           "element": {
@@ -16,10 +16,22 @@
           }
         }
       ],
-      "(%resource.entry.resource.ofType(Claim).item)[0].sequence": [
+      "%resource.entry.resource.ofType(Claim).item[0].sequence": [
         {
           "type": "positiveInt",
           "element": 1
+        }
+      ],
+      "%resource.entry.resource.ofType(Claim).item[0].sequence > 1": [
+        {
+          "type": "boolean",
+          "element": false
+        }
+      ],
+      "'3' in %resource.entry.resource.ofType(Claim).item[0].productOrService.coding.code": [
+        {
+          "type": "boolean",
+          "element": true
         }
       ],
       "Bundle.entry.resource.ofType(Claim).identifier": [
@@ -129,7 +141,7 @@
       ]
     },
     "conformant_pas_bundle_v110_multiple_items": {
-      "(%resource.entry.resource.ofType(Claim).item)[0].productOrService": [
+      "%resource.entry.resource.ofType(Claim).item[0].productOrService": [
         {
           "type": "CodeableConcept",
           "element": {
@@ -143,13 +155,13 @@
           }
         }
       ],
-      "(%resource.entry.resource.ofType(Claim).item)[0].sequence": [
+      "%resource.entry.resource.ofType(Claim).item[0].sequence": [
         {
           "type": "positiveInt",
           "element": 1
         }
       ],
-      "(%resource.entry.resource.ofType(Claim).item)[1].productOrService": [
+      "%resource.entry.resource.ofType(Claim).item[1].productOrService": [
         {
           "type": "CodeableConcept",
           "element": {
@@ -163,7 +175,7 @@
           }
         }
       ],
-      "(%resource.entry.resource.ofType(Claim).item)[1].sequence": [
+      "%resource.entry.resource.ofType(Claim).item[1].sequence": [
         {
           "type": "positiveInt",
           "element": 1
@@ -276,7 +288,7 @@
       ]
     },
     "conformant_pas_bundle_v110_uuid": {
-      "(%resource.entry.resource.ofType(Claim).item)[0].productOrService": [
+      "%resource.entry.resource.ofType(Claim).item[0].productOrService": [
         {
           "type": "CodeableConcept",
           "element": {
@@ -290,7 +302,7 @@
           }
         }
       ],
-      "(%resource.entry.resource.ofType(Claim).item)[0].sequence": [
+      "%resource.entry.resource.ofType(Claim).item[0].sequence": [
         {
           "type": "positiveInt",
           "element": 1
@@ -403,7 +415,7 @@
       ]
     },
     "conformant_pas_inquire_bundle_v110": {
-      "(%resource.entry.resource.ofType(Claim).item)[0].sequence": [
+      "%resource.entry.resource.ofType(Claim).item[0].sequence": [
         {
           "type": "positiveInt",
           "element": 1

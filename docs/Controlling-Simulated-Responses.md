@@ -352,6 +352,9 @@ Inferno's use of the HL7 FHIR Validator's FHIRPath engine comes with some restri
   cannot be used.
 - The FHIRPath engine may not implement the entire [FHIRPath specification](https://hl7.org/fhirpath/N1/index.html),
   for example the `resolve()` function is not supported.
+- The FHIRPath engine ignores an operator that follows an indexed, parenthesized collection, so
+  `(Bundle.entry)[0].fullUrl = 'x'` returns the `fullUrl` rather than a boolean. Index the path instead,
+  e.g., `Bundle.entry[0].fullUrl = 'x'`.
 
 The Inferno team is open to adding support for additional FHIRPath functions. Please submit a
 [GitHub issue](https://github.com/inferno-framework/davinci-pas-test-kit/issues) with details

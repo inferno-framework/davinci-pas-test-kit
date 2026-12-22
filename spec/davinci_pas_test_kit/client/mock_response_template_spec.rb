@@ -120,4 +120,24 @@ RSpec.describe 'Mocked responses as response templates' do # rubocop:disable RSp
       end
     end
   end
+
+  it 'selects items with criteria that compare %item values' do
+    template = JSON.parse(File.read(File.join(MockResponseTemplates::TEMPLATES_DIR, 'submit_approval_v2.0.1.json')))
+    request = FHIR.from_contents(File.read(File.join(MockResponseTemplates::FIXTURES_DIR,
+                                                     'conformant_pas_bundle_v110.json')))
+    item = template['entry'][0]['resource']['item'][0]
+    template['entry'][0]['resource']['item'] = [
+      ['%item.sequence > 1', 1], ["'3' in %item.productOrService.coding.code", 2]
+    ].map do |expression, note_number|
+      item.deep_dup.tap do |copy|
+        copy['extension'][0]['valueExpression']['expression'] = expression
+        copy['noteNumber'] = [note_number]
+      end
+    end
+    use_fhirpath_results('conformant_pas_bundle_v110')
+
+    items = generator.instantiate_template(template, request)['entry'][0]['resource']['item']
+
+    expect(items.map { |selected| selected['noteNumber'] }).to eq([[2]])
+  end
 end

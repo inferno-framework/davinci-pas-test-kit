@@ -136,7 +136,7 @@ RSpec.describe DaVinciPASTestKit::ResponseTemplate do
     let(:criteria_url) { described_class::INCLUSION_CRITERIA_URL }
 
     def claim_item(index)
-      "(%resource.entry.resource.ofType(Claim).item)[#{index}]"
+      "%resource.entry.resource.ofType(Claim).item[#{index}]"
     end
 
     def criteria(expression)
