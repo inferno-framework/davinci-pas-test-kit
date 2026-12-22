@@ -319,7 +319,8 @@ RSpec.describe DaVinciPASTestKit::AbstractGatherMustSupportTest, :request do
 
     it 'generates a default response with a warning when the template is malformed' do
       bundle = response_bundle(id: 'malformed-template-bundle')
-      bundle['entry'][0]['resource']['item'] = [{ '$forEach' => 'Bundle.entry', 'other' => {} }]
+      criteria = { 'url' => DaVinciPASTestKit::ResponseTemplate::INCLUSION_CRITERIA_URL }
+      bundle['entry'][0]['resource']['item'] = [{ 'extension' => [criteria] }]
       inputs = { session_url_path:, ms_submit_responses: bundle.to_json }
       result = run(test, inputs)
       expect(result.result).to eq('wait')
@@ -329,7 +330,7 @@ RSpec.describe DaVinciPASTestKit::AbstractGatherMustSupportTest, :request do
       expect(last_response.status).to be(200)
       expect(returned_claim_response.id).to_not eq('malformed-template-bundle')
       expect(result_warnings(result)).to contain_exactly(
-        a_string_matching(/Unable to instantiate a tester-provided response.*"\$forEach" object must contain only/)
+        a_string_matching(/Unable to instantiate a tester-provided response.*must have a valueExpression/)
       )
     end
 

@@ -7,15 +7,22 @@ module DaVinciPASTestKit
     # Raised when the template's structure is invalid. Messages can be shown to the tester as-is.
     class TemplateError < StandardError; end
 
+    INCLUSION_CRITERIA_URL =
+      'https://inferno.healthit.gov/test-kits/davinci-pas/StructureDefinition/extension-inclusion-criteria'.freeze
     TOKEN_PATTERN = /\{\{([^}]+)\}\}/
     WHOLE_TOKEN_PATTERN = /\A\{\{([^}]+)\}\}\z/
-    FOR_EACH_KEY = '$forEach'.freeze
-    TEMPLATE_KEY = 'template'.freeze
-    CURRENT_VARIABLE_PATTERN = /%current\b/
+    ITEM_VARIABLE_PATTERN = /%item\b/
+    SELECTED_ITEM_KEYS = %w[item addItem].freeze
+    CLAIM_ITEM_PATH = '%resource.entry.resource.ofType(Claim).item'.freeze
 
     # Whether the JSON contains anything to instantiate
     def self.template?(json)
-      json.include?('{{') || json.include?("\"#{FOR_EACH_KEY}\"")
+      json.include?('{{') || json.include?(INCLUSION_CRITERIA_URL)
+    end
+
+    # @param extension [Hash] a parsed FHIR Extension.
+    def self.inclusion_criteria?(extension)
+      extension.is_a?(Hash) && extension['url'] == INCLUSION_CRITERIA_URL
     end
 
     # @param request [FHIR::Model] the resource expressions are evaluated against.
@@ -31,12 +38,6 @@ module DaVinciPASTestKit
     def instantiate(template)
       raise TemplateError, 'A response template must be a JSON object.' unless template.is_a?(Hash)
 
-      if for_each?(template)
-        raise TemplateError,
-              "A response template can't be a \"#{FOR_EACH_KEY}\" object: use one within the array whose items " \
-              'it repeats.'
-      end
-
       instantiate_object(template)
     end
 
@@ -46,7 +47,7 @@ module DaVinciPASTestKit
     def expand(value)
       case value
       when Hash
-        for_each?(value) ? expand_for_each(value) : [instantiate_object(value)]
+        [instantiate_object(value)]
       when Array
         [value.flat_map { |item| expand(item) }]
       when String
@@ -57,9 +58,19 @@ module DaVinciPASTestKit
     end
 
     def instantiate_object(object)
+      if Array(object['extension']).any? { |extension| self.class.inclusion_criteria?(extension) }
+        raise TemplateError,
+              'The inclusion-criteria extension is only supported on ClaimResponse.item and ClaimResponse.addItem.'
+      end
+
+      claim_response = object['resourceType'] == 'ClaimResponse'
       object.each_with_object({}) do |(key, child), result|
-        values = expand(child)
-        values = [values] if values.size > 1 || (for_each?(child) && values.present?)
+        values = if claim_response && SELECTED_ITEM_KEYS.include?(key) && child.is_a?(Array)
+                   [child.flat_map { |item| expand_item(item) }]
+                 else
+                   expand(child)
+                 end
+        values = [values] if values.size > 1
         result[key] = values.first unless values.empty? || values.first == []
       end
     end
@@ -71,55 +82,70 @@ module DaVinciPASTestKit
       [string.gsub(TOKEN_PATTERN) { elements(evaluate(::Regexp.last_match(1))).grep_v(Enumerable).join(',') }]
     end
 
-    def for_each?(value)
-      value.is_a?(Hash) && value.key?(FOR_EACH_KEY)
+    # Copies an item with inclusion criteria for each request Claim.item that meets them, with %item referring
+    # to that Claim.item. Items without criteria are kept once.
+    def expand_item(item)
+      criteria = inclusion_criteria_expression(item)
+      return expand(item) if criteria.nil?
+
+      template = without_inclusion_criteria(item)
+      Array.new(claim_item_count) { |index| "(#{CLAIM_ITEM_PATH})[#{index}]" }.filter_map do |claim_item|
+        next unless truthy?(evaluate(criteria.gsub(ITEM_VARIABLE_PATTERN) { claim_item }))
+
+        instantiate_object(with_item(template, claim_item))
+      end
     end
 
-    def expand_for_each(directive)
-      expression = directive[FOR_EACH_KEY]
-      unless directive.keys.sort == [FOR_EACH_KEY, TEMPLATE_KEY]
-        raise TemplateError,
-              "A \"#{FOR_EACH_KEY}\" object must contain only a \"#{FOR_EACH_KEY}\" FHIRPath expression and a " \
-              "\"#{TEMPLATE_KEY}\", but found keys #{directive.keys.map { |k| "\"#{k}\"" }.join(', ')}."
-      end
-      unless expression.is_a?(String) && expression.present?
-        raise TemplateError,
-              "The \"#{FOR_EACH_KEY}\" value must be a FHIRPath expression, but found #{expression.to_json}."
-      end
-      if directive[TEMPLATE_KEY].is_a?(Array)
-        raise TemplateError,
-              "The \"#{TEMPLATE_KEY}\" of a \"#{FOR_EACH_KEY}\" object must not be an array: use a " \
-              "\"#{FOR_EACH_KEY}\" object for each repeated array item instead."
-      end
+    def inclusion_criteria_expression(item)
+      return unless item.is_a?(Hash)
 
-      Array.new(evaluate(expression).size) do |index|
-        expand(with_current(directive[TEMPLATE_KEY], "(#{expression})[#{index}]"))
-      end.flatten(1)
+      extension = Array(item['extension']).find { |ext| self.class.inclusion_criteria?(ext) }
+      return if extension.nil?
+
+      expression = extension.dig('valueExpression', 'expression') if extension['valueExpression'].is_a?(Hash)
+      return expression if expression.is_a?(String) && expression.present?
+
+      raise TemplateError,
+            'An inclusion-criteria extension must have a valueExpression with a FHIRPath expression, but found ' \
+            "#{extension.except('url').to_json}."
     end
 
-    # Replaces %current in the template's token expressions, except within the templates of nested
-    # $forEach objects, where %current refers to the nested item.
-    def with_current(value, replacement)
+    def without_inclusion_criteria(item)
+      extensions = item['extension'].reject { |extension| self.class.inclusion_criteria?(extension) }
+      extensions.empty? ? item.except('extension') : item.merge('extension' => extensions)
+    end
+
+    # Replaces %item in the token expressions of an item copy
+    def with_item(value, claim_item)
       case value
       when Hash
-        if for_each?(value)
-          value.merge(FOR_EACH_KEY => value[FOR_EACH_KEY].to_s.gsub(CURRENT_VARIABLE_PATTERN) { replacement })
-        else
-          value.transform_values { |child| with_current(child, replacement) }
-        end
+        value.transform_values { |child| with_item(child, claim_item) }
       when Array
-        value.map { |child| with_current(child, replacement) }
+        value.map { |child| with_item(child, claim_item) }
       when String
-        value.gsub(TOKEN_PATTERN) { "{{#{::Regexp.last_match(1).gsub(CURRENT_VARIABLE_PATTERN) { replacement }}}}" }
+        value.gsub(TOKEN_PATTERN) { "{{#{::Regexp.last_match(1).gsub(ITEM_VARIABLE_PATTERN) { claim_item }}}}" }
       else
         value
       end
     end
 
+    # Counted from the request itself, in the same order that FHIRPath indexes them
+    def claim_item_count
+      @claim_item_count ||= Array(@request.try(:entry)).sum do |entry|
+        entry&.resource.is_a?(FHIR::Claim) ? Array(entry.resource.item).size : 0
+      end
+    end
+
+    # The same rule as FhirpathUtils#interpret_fhirpath_result_as_boolean, used for response option criteria
+    def truthy?(results)
+      results.size == 1 && (results.first['type'] != 'boolean' || results.first['element'] == true)
+    end
+
     def evaluate(expression)
-      if expression.match?(CURRENT_VARIABLE_PATTERN)
+      if expression.match?(ITEM_VARIABLE_PATTERN)
         raise TemplateError,
-              "The expression '#{expression}' uses %current outside of a \"#{FOR_EACH_KEY}\" template."
+              "The expression '#{expression}' uses %item outside of a ClaimResponse.item or addItem with an " \
+              'inclusion-criteria extension.'
       end
 
       @results[expression] ||= @evaluator.evaluate_fhirpath_results(@request, expression)

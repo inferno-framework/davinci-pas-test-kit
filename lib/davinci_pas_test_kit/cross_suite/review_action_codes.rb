@@ -1,5 +1,4 @@
 require_relative 'pas_constants'
-require_relative 'response_template'
 
 module DaVinciPASTestKit
   # Reads the X12 review action codes on ClaimResponse item adjudications from parsed JSON (string keys).
@@ -35,12 +34,9 @@ module DaVinciPASTestKit
       hashes(element['extension']).select { |extension| extension['url'] == url }
     end
 
-    # The Hash elements of a JSON array, reading a response template's $forEach objects as their templates
+    # The Hash elements of a JSON array
     def self.hashes(value)
-      return [] unless value.is_a?(Array)
-
-      value.grep(Hash).map { |hash| hash.key?(ResponseTemplate::FOR_EACH_KEY) ? hash[ResponseTemplate::TEMPLATE_KEY] : hash }
-        .grep(Hash)
+      value.is_a?(Array) ? value.grep(Hash) : []
     end
   end
 end

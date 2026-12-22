@@ -128,96 +128,96 @@ RSpec.describe DaVinciPASTestKit::ResponseTemplate do
     end
   end
 
-  describe '$forEach objects' do
-    let(:items) { 'Bundle.entry.resource.ofType(Claim).item' }
+  describe 'ClaimResponse items with inclusion criteria' do
+    let(:request_bundle) do
+      claim = FHIR::Claim.new(item: [{ sequence: 1 }, { sequence: 2 }, { sequence: 3 }])
+      FHIR::Bundle.new(entry: [{ resource: claim }])
+    end
+    let(:criteria_url) { described_class::INCLUSION_CRITERIA_URL }
 
-    it 'splices a copy of the template into an array for each result, with %current referring to it' do
-      results[items] = [{ 'sequence' => 1 }, { 'sequence' => 2 }]
-      results["(#{items})[0].sequence"] = [1]
-      results["(#{items})[1].sequence"] = [2]
-
-      template = { 'item' => [{ '$forEach' => items,
-                                'template' => { 'itemSequence' => '{{%current.sequence}}', 'note' => 'static' } }] }
-
-      expect(instantiate(template)).to eq('item' => [{ 'itemSequence' => 1, 'note' => 'static' },
-                                                     { 'itemSequence' => 2, 'note' => 'static' }])
+    def claim_item(index)
+      "(%resource.entry.resource.ofType(Claim).item)[#{index}]"
     end
 
-    it 'always produces an array for an object element' do
-      results[items] = [{ 'sequence' => 1 }]
-
-      expect(instantiate('item' => { '$forEach' => items, 'template' => { 'a' => 'b' } }))
-        .to eq('item' => [{ 'a' => 'b' }])
+    def criteria(expression)
+      { 'url' => criteria_url, 'valueExpression' => { 'language' => 'text/fhirpath', 'expression' => expression } }
     end
 
-    it 'removes the element when there are no results' do
-      results[items] = []
-
-      expect(instantiate('id' => 'kept', 'item' => [{ '$forEach' => items, 'template' => { 'a' => 'b' } }]))
-        .to eq('id' => 'kept')
+    def claim_response(items, key = 'item')
+      { 'resourceType' => 'ClaimResponse', key => items }
     end
 
-    it 'scopes %current to the innermost $forEach' do
-      results[items] = [{}]
-      results["(#{items})[0].detail"] = [{}, {}]
-      results["((#{items})[0].detail)[0].sequence"] = [11]
-      results["((#{items})[0].detail)[1].sequence"] = [12]
-      results["(#{items})[0].sequence"] = [1]
+    it 'adds a copy for each Claim item that meets the criteria, with %item referring to it' do
+      results["#{claim_item(0)}.sequence > 1"] = [typed('boolean', false)]
+      results["#{claim_item(1)}.sequence > 1"] = [typed('boolean', true)]
+      results["#{claim_item(2)}.sequence > 1"] = [typed('boolean', true)]
+      results["#{claim_item(1)}.sequence"] = [2]
+      results["#{claim_item(2)}.sequence"] = [3]
+      other = { 'url' => 'http://hl7.org/fhir/us/davinci-pas/StructureDefinition/extension-x', 'valueString' => 'y' }
+      item = { 'extension' => [criteria('%item.sequence > 1'), other], 'itemSequence' => '{{%item.sequence}}' }
 
-      template = {
-        'item' => [{
-          '$forEach' => items,
-          'template' => {
-            'itemSequence' => '{{%current.sequence}}',
-            'detail' => [{ '$forEach' => '%current.detail',
-                           'template' => { 'detailSequence' => '{{%current.sequence}}' } }]
-          }
-        }]
-      }
-
-      expect(instantiate(template)).to eq(
-        'item' => [{ 'itemSequence' => 1, 'detail' => [{ 'detailSequence' => 11 }, { 'detailSequence' => 12 }] }]
+      expect(instantiate(claim_response([item]))).to eq(
+        claim_response([{ 'extension' => [other], 'itemSequence' => 2 },
+                        { 'extension' => [other], 'itemSequence' => 3 }])
       )
     end
 
-    it 'makes a copy for each result, including results without a value' do
-      results[items] = [nil, { 'sequence' => 2 }]
-      results["(#{items})[0].sequence"] = []
-      results["(#{items})[1].sequence"] = [2]
+    it 'keeps items without criteria once, in template order, and applies criteria to addItem' do
+      3.times { |index| results["#{claim_item(index)}.exists()"] = [typed('boolean', index.zero?)] }
+      template = claim_response([{ 'note' => 'first' }, { 'extension' => [criteria('%item.exists()')] },
+                                 { 'note' => 'last' }], 'addItem')
 
-      expect(instantiate('item' => [{ '$forEach' => items, 'template' => { 'n' => '{{%current.sequence}}' } }]))
-        .to eq('item' => [{}, { 'n' => 2 }])
+      expect(instantiate(template)).to eq(claim_response([{ 'note' => 'first' }, {}, { 'note' => 'last' }],
+                                                         'addItem'))
     end
 
-    it 'keeps backslashes and quotes in the expression when replacing %current' do
-      expression = "Bundle.entry.where(fullUrl.matches('\\\\d') or fullUrl = 'O\\'Brien')"
-      results[expression] = [{}]
-      results["(#{expression})[0].id"] = ['found']
+    it 'includes an item only for criteria with a single true or non-boolean result' do
+      results["#{claim_item(0)}.a"] = [typed('string', 'x')]
+      results["#{claim_item(1)}.a"] = [typed('string', 'x'), typed('string', 'y')]
+      results["#{claim_item(2)}.a"] = []
+      results["#{claim_item(0)}.sequence"] = [1]
+      item = { 'extension' => [criteria('%item.a')], 'itemSequence' => '{{%item.sequence}}' }
 
-      expect(instantiate('ids' => [{ '$forEach' => expression, 'template' => '{{%current.id}}' }]))
-        .to eq('ids' => ['found'])
+      expect(instantiate(claim_response([item]))).to eq(claim_response([{ 'itemSequence' => 1 }]))
     end
 
-    it 'raises a TemplateError for an array template' do
-      expect { instantiate('item' => [{ '$forEach' => items, 'template' => [1, 2] }]) }
-        .to raise_error(described_class::TemplateError, /must not be an array/)
+    it 'removes the element when no Claim item meets the criteria' do
+      3.times { |index| results["#{claim_item(index)}.exists()"] = [typed('boolean', false)] }
+
+      expect(instantiate(claim_response([{ 'extension' => [criteria('%item.exists()')] }])))
+        .to eq('resourceType' => 'ClaimResponse')
     end
 
-    it 'raises a TemplateError for a $forEach object without exactly an expression and a template' do
-      expect { instantiate('item' => [{ '$forEach' => items, 'other' => {} }]) }
-        .to raise_error(described_class::TemplateError, /must contain only.*found keys "\$forEach", "other"/)
+    it 'selects the items of a ClaimResponse nested in a Bundle, as in a full-resource notification' do
+      3.times { |index| results["#{claim_item(index)}.exists()"] = [typed('boolean', index.zero?)] }
+      nested = { 'resourceType' => 'Bundle',
+                 'entry' => [{ 'resource' => claim_response([{ 'extension' => [criteria('%item.exists()')],
+                                                               'note' => 'selected' }]) }] }
+      template = { 'resourceType' => 'Bundle', 'entry' => [{ 'resource' => nested }] }
+
+      expect(instantiate(template).dig('entry', 0, 'resource', 'entry', 0, 'resource'))
+        .to eq(claim_response([{ 'note' => 'selected' }]))
     end
 
-    it 'raises a TemplateError for a $forEach object without an expression' do
-      expect { instantiate('item' => [{ '$forEach' => '', 'template' => {} }]) }
-        .to raise_error(described_class::TemplateError, /"\$forEach" value must be a FHIRPath expression, but found ""/)
-      expect { instantiate('item' => [{ '$forEach' => 5, 'template' => {} }]) }
-        .to raise_error(described_class::TemplateError, /but found 5\./)
+    it 'raises a TemplateError for inclusion criteria anywhere else' do
+      expect { instantiate('item' => [{ 'extension' => [criteria('true')] }]) }
+        .to raise_error(described_class::TemplateError, /only supported on ClaimResponse.item and/)
+      nested = { 'extension' => [criteria('true')], 'detail' => [{ 'extension' => [criteria('true')] }] }
+      results['true'] = [typed('boolean', true)]
+      expect { instantiate(claim_response([nested])) }
+        .to raise_error(described_class::TemplateError, /only supported on ClaimResponse.item and/)
     end
 
-    it 'raises a TemplateError for %current outside of a $forEach template' do
-      expect { instantiate('id' => '{{%current.id}}') }
-        .to raise_error(described_class::TemplateError, /uses %current outside of a "\$forEach" template/)
+    it 'raises a TemplateError for inclusion criteria without an expression' do
+      extension = { 'url' => criteria_url, 'valueString' => 'true' }
+
+      expect { instantiate(claim_response([{ 'extension' => [extension] }])) }
+        .to raise_error(described_class::TemplateError, /must have a valueExpression.*found {"valueString":"true"}/)
+    end
+
+    it 'raises a TemplateError for %item outside of an item with inclusion criteria' do
+      expect { instantiate(claim_response([{ 'itemSequence' => '{{%item.sequence}}' }])) }
+        .to raise_error(described_class::TemplateError, /uses %item outside of a ClaimResponse.item or addItem/)
     end
   end
 
@@ -226,15 +226,11 @@ RSpec.describe DaVinciPASTestKit::ResponseTemplate do
       .to raise_error(described_class::TemplateError, /must be a JSON object/)
   end
 
-  it 'raises a TemplateError when the template is itself a $forEach object' do
-    expect { instantiate('$forEach' => 'Bundle.entry', 'template' => {}) }
-      .to raise_error(described_class::TemplateError, /can't be a "\$forEach" object/)
-  end
-
   describe '.template?' do
-    it 'detects tokens and $forEach objects' do
+    it 'detects tokens and inclusion criteria' do
       expect(described_class.template?('{"id":"{{Bundle.id}}"}')).to be(true)
-      expect(described_class.template?('{"item":[{"$forEach":"x","template":{}}]}')).to be(true)
+      criteria = { 'extension' => [{ 'url' => described_class::INCLUSION_CRITERIA_URL }] }
+      expect(described_class.template?(criteria.to_json)).to be(true)
       expect(described_class.template?('{"id":"static"}')).to be(false)
     end
   end
