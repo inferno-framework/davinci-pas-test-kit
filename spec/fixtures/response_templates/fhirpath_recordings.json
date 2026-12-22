@@ -1,5 +1,5 @@
 {
-  "recorded_on": "2026-11-13",
+  "recorded_on": "2026-12-22",
   "requests": {
     "conformant_pas_bundle_v110": {
       "(%resource.entry.resource.ofType(Claim).item)[0].productOrService": [
@@ -112,13 +112,13 @@
       "today()": [
         {
           "type": "date",
-          "element": "2026-11-13"
+          "element": "2026-12-22"
         }
       ],
       "today() + 1 month": [
         {
           "type": "date",
-          "element": "2026-12-13"
+          "element": "2027-01-22"
         }
       ],
       "true": [
@@ -259,13 +259,13 @@
       "today()": [
         {
           "type": "date",
-          "element": "2026-11-13"
+          "element": "2026-12-22"
         }
       ],
       "today() + 1 month": [
         {
           "type": "date",
-          "element": "2026-12-13"
+          "element": "2027-01-22"
         }
       ],
       "true": [
@@ -386,13 +386,13 @@
       "today()": [
         {
           "type": "date",
-          "element": "2026-11-13"
+          "element": "2026-12-22"
         }
       ],
       "today() + 1 month": [
         {
           "type": "date",
-          "element": "2026-12-13"
+          "element": "2027-01-22"
         }
       ],
       "true": [
@@ -499,13 +499,13 @@
       "today()": [
         {
           "type": "date",
-          "element": "2026-11-13"
+          "element": "2026-12-22"
         }
       ],
       "today() + 1 month": [
         {
           "type": "date",
-          "element": "2026-12-13"
+          "element": "2027-01-22"
         }
       ],
       "true": [
