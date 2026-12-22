@@ -196,7 +196,7 @@ that they may not have known ahead of time.
 #### Expression Tokens
 
 Expression tokens for dynamic content are indicated by a FHIRPath expression surrounded by double curly braces
-(`{{<FHIRPath expression>}}`) within FHIR elements. The indicated FHIRPath
+(`{{<FHIRPath expression>}}`) within JSON strings. The indicated FHIRPath
 expression will be evaluated against the request and the result used to replace the token.
 
 These can be used to make sure that details in the response reflect those in
@@ -204,10 +204,19 @@ the request. For example, `entry.resource.ofType(Claim).patient.reference` would
 Patient resource the Claim was submitted for, which could be used to make sure that the ClaimResponse in the
 response references the same Patient record.
 
+How the result is used depends on where the token appears:
+- **Whole value**: if the token is the entire JSON string, it will be replaced by the results themselves,
+  such as a string, a data type, or a whole resource or Bundle entry. In an array, the results will be
+  inserted in place of the token. Elsewhere, multiple results will become an array and no results will
+  remove the element.
+- **Within text**: if the token is part of a longer string, the primitive results will be joined with
+  commas and inserted into the text.
+
 Notes:
-- Entries within the returned collection that are not data types (lists or objects) will be ignored.
-- If multiple entries (not including ignored and nil entries) are returned, then the results will
-  be turned into a comma-delimited list for use in replacing the token.
+- Extensions not published by HL7 will be removed from copied data types, as in
+  [mocked responses](#submit-and-inquire-responses). Resources and Bundle entries are copied as they are.
+- Whole value results keep their type, so a number copied into a text element must be converted,
+  e.g., with `.select(toString())`.
 - Inferno supports the raw `today()` function alone as well as with addition
   and subtraction of days, e.g., `{{today()}}`, `{{today() - 7 days}}`, and
   `{{today() + 365 days}}`.
@@ -215,13 +224,89 @@ Notes:
   beyond the [limited set allowed by CDS Hooks](https://cds-hooks.hl7.org/2026Jan/en/#prefetch-tokens-containing-simpler-fhirpath). See 
   the [FHIRPath Evaluation Limitations](#fhirpath-evaluation-limitations) section for details.
 
-Note that at this time, only string data can be added with expression tokens.
+#### Item Selection
+
+To include a `ClaimResponse.item` or `ClaimResponse.addItem` only for the `Claim.item` entries that
+meet some criteria, add an `inclusion-criteria` extension to it with a FHIRPath expression in
+`valueExpression.expression`. Inferno will add a copy of the item for each `Claim.item` in the request
+that meets the criteria, in the order of the `Claim.item` entries, and remove the extension. Within the
+criteria and the item's tokens, `%item` refers to that `Claim.item`. Criteria are evaluated against the
+request Bundle and met when they return a single `true` or non-boolean value, so `true` adds a copy for
+every `Claim.item`. Items without the extension are included once, as written.
+
+For example, the following item is included for each `Claim.item` requesting service `E0424` for patient
+`123`:
+
+```
+"item": [
+  {
+    "extension": [
+      {
+        "url": "https://inferno.healthit.gov/test-kits/davinci-pas/StructureDefinition/extension-inclusion-criteria",
+        "valueExpression": {
+          "language": "text/fhirpath",
+          "expression": "'E0424' in %item.productOrService.coding.code and '123' in Bundle.entry.resource.ofType(Patient).identifier.value"
+        }
+      }
+    ],
+    "itemSequence": "{{%item.sequence}}",
+    ... adjudication ...
+  }
+]
+```
+
+The extension is only supported on `ClaimResponse.item` and `ClaimResponse.addItem` entries, including those
+in tester-provided notifications.
+
+#### Mocked Response Template Example
+
+Inferno's mocked `$submit` and `$inquire` responses can also be written as tester-provided responses.
+Templates for each are in the test kit's
+[response templates folder](https://github.com/inferno-framework/davinci-pas-test-kit/tree/main/spec/fixtures/response_templates)
+and can be used as starting points. For example, the v2.0.1 approval `$submit` template:
+
+```
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:5f0c6a8e-1d2b-4c7a-9e3f-8b4d2a6c1e70",
+      "resource": {
+        "resourceType": "ClaimResponse",
+        "identifier": ["{{Bundle.entry.resource.ofType(Claim).identifier}}"],
+        "patient": "{{Bundle.entry.resource.ofType(Claim).patient}}",
+        "preAuthPeriod": { "start": "{{today()}}", "end": "{{today() + 1 month}}" },
+        "item": [
+          {
+            "extension": [
+              {
+                "url": "https://inferno.healthit.gov/test-kits/davinci-pas/StructureDefinition/extension-inclusion-criteria",
+                "valueExpression": { "language": "text/fhirpath", "expression": "true" }
+              },
+              ... other extensions ...
+            ],
+            "itemSequence": "{{%item.sequence}}",
+            ... adjudication ...
+          }
+        ],
+        ... other elements ...
+      }
+    }
+  ]
+}
+```
+
+The Patient and other referenced entries are added by Inferno, as described below.
 
 #### Inferno Modifications of Tester-provided Responses and Notifications
 
 Following token instantiation, responses provided by testers will be modified by Inferno
 to populate and update details that testers won't know ahead of time. These modifications
-fall into two categories:
+fall into three categories:
+- **Referenced Entries**: request entries that a `$submit` or `$inquire` response references, directly or
+  through other entries, will be added to the response unless already present, and references to them will
+  be updated to their fullUrls. `ClaimResponse.request` is not followed.
 - **Timestamps**: creation timestamps, such as those on Bundles, ClaimResponses, and event notifications,
   will be updated or populated by Inferno so that they are in sync with the time the message is sent.
 - **Resource Ids**: some resource ids will not be known ahead of time and will be added or updated
@@ -267,6 +352,9 @@ Inferno's use of the HL7 FHIR Validator's FHIRPath engine comes with some restri
   cannot be used.
 - The FHIRPath engine may not implement the entire [FHIRPath specification](https://hl7.org/fhirpath/N1/index.html),
   for example the `resolve()` function is not supported.
+- The FHIRPath engine ignores an operator that follows an indexed, parenthesized collection, so
+  `(Bundle.entry)[0].fullUrl = 'x'` returns the `fullUrl` rather than a boolean. Index the path instead,
+  e.g., `Bundle.entry[0].fullUrl = 'x'`.
 
 The Inferno team is open to adding support for additional FHIRPath functions. Please submit a
 [GitHub issue](https://github.com/inferno-framework/davinci-pas-test-kit/issues) with details

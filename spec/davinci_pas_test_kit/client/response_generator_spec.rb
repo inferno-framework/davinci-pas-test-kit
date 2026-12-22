@@ -583,6 +583,10 @@ RSpec.describe DaVinciPASTestKit::ResponseGenerator, :runnable do
   end
 
   describe 'When modifying responses' do
+    def request_with_claim_full_url(full_url)
+      FHIR::Bundle.new(entry: [FHIR::Bundle::Entry.new(fullUrl: full_url, resource: FHIR::Claim.new)])
+    end
+
     it 'updates timestamps to the current time' do
       time_now = Time.now
       allow(Time).to receive(:now).and_return(time_now)
@@ -612,7 +616,7 @@ RSpec.describe DaVinciPASTestKit::ResponseGenerator, :runnable do
       updated_claim_reference = "urn:uuid:#{SecureRandom.uuid}"
       returned_response_string = module_instance.update_tester_provided_response(
         bundle_with_claim.to_json,
-        updated_claim_reference,
+        request_with_claim_full_url(updated_claim_reference),
         'submit'
       )
 
@@ -639,7 +643,7 @@ RSpec.describe DaVinciPASTestKit::ResponseGenerator, :runnable do
       updated_claim_reference = "urn:uuid:#{SecureRandom.uuid}"
       returned_response_string = module_instance.update_tester_provided_response(
         submit_response_missing_elements,
-        updated_claim_reference,
+        request_with_claim_full_url(updated_claim_reference),
         'submit'
       )
 
@@ -651,11 +655,80 @@ RSpec.describe DaVinciPASTestKit::ResponseGenerator, :runnable do
       updated_claim_reference = "urn:uuid:#{SecureRandom.uuid}"
       returned_response_string = module_instance.update_tester_provided_response(
         non_fhir_json_string,
-        updated_claim_reference,
+        request_with_claim_full_url(updated_claim_reference),
         'submit'
       )
 
       expect(returned_response_string).to eq(non_fhir_json_string)
+    end
+
+    describe 'and copying referenced entries from the request' do
+      let(:request_bundle) { FHIR.from_contents(submit_request_string) }
+      let(:base_url) { 'https://prior-auth.davinci.hl7.org/fhir' }
+
+      def response_with(claim_response, *entries)
+        FHIR::Bundle.new(
+          type: 'collection',
+          entry: [FHIR::Bundle::Entry.new(fullUrl: "urn:uuid:#{SecureRandom.uuid}", resource: claim_response),
+                  *entries]
+        ).to_json
+      end
+
+      def update(response_json)
+        FHIR.from_contents(module_instance.update_tester_provided_response(response_json, request_bundle, 'submit'))
+      end
+
+      it 'adds referenced entries and the entries they reference, pointing references at their fullUrls' do
+        claim_response = FHIR::ClaimResponse.new(
+          patient: { reference: 'Patient/SubscriberExample' },
+          insurance: [{ sequence: 1, focal: true, coverage: { reference: 'Coverage/InsuranceExample' } }]
+        )
+        bundle = update(response_with(claim_response))
+
+        expect(bundle.entry.map(&:fullUrl)).to eq(
+          [bundle.entry.first.fullUrl, "#{base_url}/Patient/SubscriberExample", "#{base_url}/Coverage/InsuranceExample"]
+        )
+        expect(bundle.entry.first.resource.patient.reference).to eq("#{base_url}/Patient/SubscriberExample")
+        expect(bundle.entry.last.resource.beneficiary.reference).to eq("#{base_url}/Patient/SubscriberExample")
+      end
+
+      it 'does not add an entry that the response already has' do
+        patient = FHIR::Bundle::Entry.new(fullUrl: "#{base_url}/Patient/SubscriberExample",
+                                          resource: FHIR::Patient.new(id: 'tester-written'))
+        claim_response = FHIR::ClaimResponse.new(patient: { reference: 'Patient/SubscriberExample' })
+        bundle = update(response_with(claim_response, patient))
+
+        expect(bundle.entry.length).to eq(2)
+        expect(bundle.entry.last.resource.id).to eq('tester-written')
+        expect(bundle.entry.first.resource.patient.reference).to eq("#{base_url}/Patient/SubscriberExample")
+      end
+
+      it 'follows references from entries the tester wrote' do
+        coverage = FHIR::Bundle::Entry.new(fullUrl: 'urn:uuid:tester-coverage',
+                                           resource: FHIR::Coverage.new(beneficiary: { reference:
+                                             'Patient/SubscriberExample' }))
+        bundle = update(response_with(FHIR::ClaimResponse.new, coverage))
+
+        expect(bundle.entry.map(&:fullUrl)).to include("#{base_url}/Patient/SubscriberExample")
+      end
+
+      it 'does not follow ClaimResponse.request or change references that match no request entry' do
+        claim_response = FHIR::ClaimResponse.new(request: { reference: 'Claim/ReferralAuthorizationExample' },
+                                                 patient: { reference: 'Patient/Unknown' })
+        bundle = update(response_with(claim_response))
+
+        expect(bundle.entry.length).to eq(1)
+        expect(bundle.entry.first.resource.patient.reference).to eq('Patient/Unknown')
+      end
+
+      it 'leaves the request unchanged' do
+        claim_response = FHIR::ClaimResponse.new(
+          insurance: [{ sequence: 1, focal: true, coverage: { reference: 'Coverage/InsuranceExample' } }]
+        )
+        update(response_with(claim_response))
+
+        expect(request_bundle.to_json).to eq(FHIR.from_contents(submit_request_string).to_json)
+      end
     end
 
     describe 'with v2.2.1 Parameters responses' do
@@ -709,7 +782,7 @@ RSpec.describe DaVinciPASTestKit::ResponseGenerator, :runnable do
         updated_claim_reference = "urn:uuid:#{SecureRandom.uuid}"
         returned_response_string = module_instance.update_tester_provided_response(
           parameters.to_json,
-          updated_claim_reference,
+          request_with_claim_full_url(updated_claim_reference),
           'v2.2.1',
           'inquire'
         )
